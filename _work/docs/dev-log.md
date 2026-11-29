@@ -7,6 +7,68 @@ lives in the Claude Project itself, not this repo, and is the narrative canonica
 doc) — this file is the raw log a Cowork session pulls from when refreshing that
 doc, not a replacement for it.
 
+## 2026-11-29 — Listings stay in Google through a database hiccup; real homepage title
+
+**What Google reported.** Search Console listed the Sophia Way page as
+"Excluded by 'noindex' tag". Checked in a real browser, /sophia-way had no
+noindex, the right canonical and title, and was in /sitemap.xml, so whatever
+Google saw was temporary.
+
+**Why it happened.** The only thing that ever puts `noindex` on a listing page
+is `setPlaceholder()` in `opportunities-detail.html`, and it did so for all
+three error states, including "This opportunity could not be loaded". That
+one shows whenever the single Supabase request fails or is slow. Google runs
+the page's JavaScript, so if that request blipped while Google was looking,
+Google read "noindex" on a real, live listing and dropped it. A temporary
+error should never tell Google to forget a page.
+
+**What changed (`opportunities-detail.html`):**
+- `setPlaceholder(title, detail, opts)` takes `{ noindex: false }` (default
+  stays noindex). The comment now explains why the loading-error case differs.
+- "This opportunity could not be loaded" no longer adds noindex. "No
+  opportunity specified" and "Opportunity not found" still do (middleware.js
+  404s unknown slugs; the in-page noindex is the backstop when it fails open).
+- Before showing that error, the page waits 1.2 seconds and tries once more
+  (fetchOpportunities() drops its cached promise on failure, so it really
+  re-requests). The loading skeleton stays up meanwhile, and there is exactly
+  one render whichever attempt works.
+- Extra, same reasoning: in the loading-error state the canonical (and og:url)
+  now point at the listing's own URL. Left alone, the template's canonical
+  (/opportunities-detail) would tell Google "this page is a copy of
+  /opportunities-detail" during a blip, which drops a page from search just as
+  surely as noindex.
+- Not touched: middleware.js, api/sitemap.js, vercel.json, the listing filter
+  in supabase-client.js.
+
+**Homepage title (`index.html`):** was just "Elpys". Now
+"Elpys — Verified Volunteer Opportunities for Teens". og:title, twitter:title,
+the JSON-LD names and both google-site-verification tags unchanged. No
+Bellevue anywhere.
+
+**Verified on the preview** (elpys-764kagd39, real Chromium in a Vercel
+sandbox) **and again on production** (www.elpysvolunteering.com), identical
+results both times:
+- /sophia-way and /hopelink: listing renders, no robots tag, canonical is the
+  listing's own URL, zero console errors.
+- Supabase request blocked on the first attempt only: two requests, listing
+  renders normally after the retry, no robots tag.
+- Blocked on both attempts: "This opportunity could not be loaded", no robots
+  tag, canonical = /sophia-way.
+- /opportunities-detail with no slug: "No opportunity specified" with noindex.
+- /this-listing-does-not-exist-xyz: real 404 from the middleware (production
+  shows the site's own "Page not found — Elpys"; the preview's 404 body was
+  Vercel's login page because previews are password-protected).
+- Homepage: new title in the tab, 19 listing cards, zero console errors.
+- Locally (mocked Supabase) the same five listing cases matched.
+- `test/` suite: 41 pass, 0 fail once `nodemailer` is installed locally (it is
+  the repo's one dependency; without node_modules, send-email.test.js can't
+  load it, same as on main before this change).
+
+**Follow-up for Krish (Search Console):**
+1. Open the "Excluded by 'noindex' tag" report and click **Validate fix**.
+2. URL inspection on https://www.elpysvolunteering.com/sophia-way, then
+   **Request indexing**.
+
 ## 2026-11-25 — Gate panel: dropped the "Verification not stale" line
 
 Krish: remove "Verification not stale (under a year old)" from the review
