@@ -131,7 +131,21 @@
 </section>
 
 <!-- ── Filter bar ── -->
+<!-- The filters are tucked into a panel that is closed by default: a
+     "Filters" button opens it, Done (or the button again, or Escape) closes
+     it. Filters stay applied while it's closed, and the button shows how many
+     are on. The parked search bar (feature/search-bar) goes ABOVE this row,
+     outside the panel, so it stays visible when it's merged. -->
 <div class="wrap" style="padding-top: 2rem;">
+  <div class="filters-toggle-row">
+    <button type="button" class="filters-toggle" id="filters-toggle" aria-expanded="false" aria-controls="filters-panel">
+      <svg class="filters-toggle-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M6 10h8M8.5 15h3" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg>
+      <span>Filters</span>
+      <span class="filters-active-count" id="filters-active-count" hidden></span>
+    </button>
+    <span id="total-count" class="total-count"></span>
+  </div>
+  <div class="filters-panel" id="filters-panel" hidden>
   <div class="filter-bar">
     <div class="filter-group">
       <span class="filter-label">Category</span>
@@ -139,7 +153,6 @@
         <button class="filter-btn active" onclick="filterCards('all', this)">All</button>
       </div>
     </div>
-    <span id="total-count" class="total-count"></span>
   </div>
   <div class="time-filter" id="time-filter">
     <div class="time-filter-group" id="day-filter-group">
@@ -171,6 +184,11 @@
     <input type="number" id="age-input" min="1" placeholder="e.g. 15" oninput="applyAgeFilter()">
     <span class="age-filter-hint" id="all-ages-hint">Opportunities open to all ages are always shown.</span>
   </div>
+  <div class="filters-panel-actions">
+    <button type="button" class="filters-clear" id="filters-clear" hidden>Clear filters</button>
+    <button type="button" class="filters-done" id="filters-done">Done</button>
+  </div>
+  </div><!-- /filters-panel -->
 </div>
 
 <!-- ══════════════════════════════════════════
@@ -379,12 +397,53 @@
       allAgesHintEl.textContent = 'Opportunities open to all ages are always shown.';
     }
 
+    updateFiltersBadge();
+
     const totalVisible = [...document.querySelectorAll('.card')].filter(c => c.style.display !== 'none').length;
     const totalEl = document.getElementById('total-count');
     if (totalEl) totalEl.textContent = totalVisible === 1 ? '1 opportunity found' : totalVisible + ' opportunities found';
 
     document.querySelectorAll('.section').forEach(updateSection);
   }
+
+  // ── Filters panel (open/close) ─────────────────────────────────────────
+  function activeFilterCount() {
+    const ageInput = document.getElementById('age-input');
+    return (currentTag !== 'all' ? 1 : 0) + (currentDayFilter !== 'all' ? 1 : 0) +
+           (currentTimeFilter !== 'all' ? 1 : 0) + (ageInput && ageInput.value ? 1 : 0);
+  }
+  function updateFiltersBadge() {
+    const n = activeFilterCount();
+    const badge = document.getElementById('filters-active-count');
+    const toggle = document.getElementById('filters-toggle');
+    const clear = document.getElementById('filters-clear');
+    if (badge) { badge.textContent = n; badge.hidden = n === 0; }
+    if (toggle) toggle.setAttribute('aria-label', n ? 'Filters, ' + n + ' on' : 'Filters');
+    if (clear) clear.hidden = n === 0;
+  }
+  function setFiltersOpen(open, focusToggle) {
+    const panel = document.getElementById('filters-panel');
+    const toggle = document.getElementById('filters-toggle');
+    panel.hidden = !open;
+    toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    toggle.classList.toggle('open', open);
+    if (!open && focusToggle) toggle.focus();
+  }
+  function clearAllFilters() {
+    currentTag = 'all'; currentDayFilter = 'all'; currentTimeFilter = 'all';
+    document.querySelectorAll('#filters .filter-btn').forEach((b, i) => b.classList.toggle('active', i === 0));
+    document.querySelectorAll('#time-filter-group .filter-btn').forEach((b, i) => b.classList.toggle('active', i === 0));
+    const day = document.getElementById('day-select'); if (day) day.value = 'all';
+    const age = document.getElementById('age-input'); if (age) age.value = '';
+    applyFilters();
+  }
+  document.getElementById('filters-toggle').addEventListener('click', () =>
+    setFiltersOpen(document.getElementById('filters-panel').hidden));
+  document.getElementById('filters-done').addEventListener('click', () => setFiltersOpen(false, true));
+  document.getElementById('filters-clear').addEventListener('click', clearAllFilters);
+  document.getElementById('filters-panel').addEventListener('keydown', e => {
+    if (e.key === 'Escape') setFiltersOpen(false, true);
+  });
 
   function filterCards(tag, btn) {
     document.querySelectorAll('#filters .filter-btn').forEach(b => b.classList.remove('active'));

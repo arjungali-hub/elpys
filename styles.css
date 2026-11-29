@@ -822,6 +822,88 @@ header {
   opacity: 0.9;
 }
 
+/* ── Filters panel ──
+   Closed by default; the "Filters" button opens it. */
+.filters-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.filters-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--body);
+  background: var(--white);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 0.45rem 1rem 0.45rem 0.85rem;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+.filters-toggle:hover { border-color: #aaa; }
+.filters-toggle.open { background: var(--surface); border-color: var(--body); }
+.filters-toggle-icon { width: 1rem; height: 1rem; }
+.filters-active-count {
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  background: var(--body);
+  color: var(--white);
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+  text-align: center;
+}
+.filters-active-count[hidden] { display: none; }
+.filters-panel {
+  margin-top: 0.75rem;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--white);
+}
+.filters-panel[hidden] { display: none; }
+.filters-panel .time-filter,
+.filters-panel .age-filter { margin-top: 0.75rem; }
+.filters-panel-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 1rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--border);
+}
+.filters-clear {
+  font-family: inherit;
+  font-size: 0.8125rem;
+  color: var(--body);
+  background: none;
+  border: none;
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 0.4rem 0.25rem;
+}
+.filters-clear[hidden] { display: none; }
+.filters-done {
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--white);
+  background: var(--body);
+  border: 1px solid var(--body);
+  border-radius: 20px;
+  padding: 0.45rem 1.25rem;
+  cursor: pointer;
+}
+.filters-done:hover { opacity: 0.9; }
+
 /* ── Footer ── */
 footer {
   border-top: 1px solid var(--border);
