@@ -7,6 +7,39 @@ lives in the Claude Project itself, not this repo, and is the narrative canonica
 doc) — this file is the raw log a Cowork session pulls from when refreshing that
 doc, not a replacement for it.
 
+## 2026-11-29 — Homepage filters tucked behind a "Filters" button
+
+Krish: by default none of the filters should show (except the search bar,
+once that's merged); a "Filters" button opens them all, and you close it when
+done.
+
+- **`index.html`:** the Category, Day, Time of day and Your age controls now
+  sit in `#filters-panel`, `hidden` by default. Above it, an always-visible row
+  holds the **Filters** button (sliders icon, `aria-expanded`/`aria-controls`)
+  and the "N opportunities found" count (moved out of the category row so it
+  stays visible). The panel closes with **Done**, the Filters button again, or
+  Escape; closing returns focus to the button.
+- Filters stay applied while the panel is closed. The button shows a dark
+  badge with how many are on (category, day, time, age each count as one),
+  and its accessible name says so ("Filters, 2 on"). A **Clear filters** link
+  appears in the panel when any are on and resets all four.
+- **`styles.css`:** `.filters-toggle-row`, `.filters-toggle`,
+  `.filters-active-count`, `.filters-panel` (bordered white box),
+  `.filters-panel-actions`, `.filters-clear`, `.filters-done`.
+- **Parked search bar:** on `feature/search-bar` the search box is inserted at
+  the top of this same `.wrap`, before the filter markup. When that branch is
+  merged it belongs above `.filters-toggle-row`, outside the panel, so it is
+  the one control always showing. Its `#no-results` block also lives in this
+  wrap, after the panel. Expect a small merge conflict here.
+
+Checked in Chromium at 1280 and 375 with mocked listings: closed by default
+(no category/day/age controls visible), opens on click, Animals + age 15
+shows badge "2" and 2 cards, Done closes with the badge and filtering kept and
+focus on the button, Escape closes, Clear filters resets to All and 6 cards,
+no horizontal overflow. (A screenshot that looked like the wrong category was
+highlighted was the 0.15s colour transition mid-way; computed styles after it
+settle are correct.)
+
 ## 2026-11-29 — Listings stay in Google through a database hiccup; real homepage title
 
 **What Google reported.** Search Console listed the Sophia Way page as
