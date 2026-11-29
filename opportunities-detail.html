@@ -96,20 +96,33 @@
 <script>
   // Terminal states share the bordered .detail-placeholder box so they read
   // as an intentional message rather than a page that failed to finish.
-  function setPlaceholder(title, detail) {
+  // opts.noindex (default true) adds <meta name="robots" content="noindex">.
+  function setPlaceholder(title, detail, opts) {
+    var noindex = !(opts && opts.noindex === false);
     var el = document.getElementById('loading-msg');
     // Replaces the skeleton classes wholesale; aria-busy has to go separately
     // or the element keeps announcing itself as still loading.
     el.className = 'detail-placeholder';
     el.removeAttribute('aria-busy');
-    // Every terminal state here is a page with no listing on it: a missing
-    // slug, a slug that no longer resolves, or a database that didn't answer.
-    // None of the three should end up in a search index — a removed listing
-    // otherwise leaves an indexed "Opportunity not found" page behind it.
-    var robots = document.createElement('meta');
-    robots.name = 'robots';
-    robots.content = 'noindex';
-    document.head.appendChild(robots);
+    // "No opportunity specified" and "Opportunity not found" are genuinely not
+    // pages, so they get noindex: a removed listing otherwise leaves an
+    // indexed "Opportunity not found" page behind it (middleware.js normally
+    // 404s an unknown slug first; this is the backstop for when its slug list
+    // is unavailable and it fails open).
+    //
+    // "This opportunity could not be loaded" is different and passes
+    // { noindex: false }. It means the database request failed or timed out,
+    // on a URL that may well be a real, live listing. Googlebot renders this
+    // page's JavaScript, so a noindex added during a momentary Supabase blip
+    // told Google to drop a live listing from search (Search Console:
+    // "Excluded by 'noindex' tag" on /sophia-way, 2026-11). A temporary error
+    // must never tell a search engine to forget a page.
+    if (noindex) {
+      var robots = document.createElement('meta');
+      robots.name = 'robots';
+      robots.content = 'noindex';
+      document.head.appendChild(robots);
+    }
     el.innerHTML = '<strong class="detail-placeholder-title">' + esc(title) + '</strong>' +
       '<span>' + esc(detail) + '</span>' +
       '<a class="detail-placeholder-link" href="/">Browse all opportunities →</a>';
@@ -250,15 +263,37 @@
       return;
     }
 
-    let opp;
+    // One retry after a short pause before giving up: most failures are a
+    // momentary blip, and the error box is what a crawler would otherwise
+    // see. fetchOpportunities() drops its cached promise on failure, so the
+    // second call really re-requests. The skeleton stays up throughout, and
+    // there is exactly one render below, whichever attempt succeeds.
+    let all;
     try {
-      const all = await fetchOpportunities();
-      opp = all.find(o => o.slug === slug);
+      all = await fetchOpportunities();
     } catch (e) {
-      setPlaceholder('This opportunity could not be loaded',
-        'Something went wrong reaching our database. Please refresh in a moment.');
-      return;
+      await new Promise(resolve => setTimeout(resolve, 1200));
+      try {
+        all = await fetchOpportunities();
+      } catch (e2) {
+        console.warn('Opportunity could not be loaded after a retry:', e2 && e2.message ? e2.message : e2);
+        // The static <head> canonical points at /opportunities-detail. Left
+        // there, a crawler hitting this blip on /sophia-way would read "this
+        // URL is a copy of /opportunities-detail", which drops it from search
+        // just as surely as a noindex. Point it at this URL instead: an
+        // unknown slug has normally already been 404'd by middleware.js.
+        const selfUrl = 'https://www.elpysvolunteering.com/' + encodeURIComponent(slug);
+        const canonicalEl = document.head.querySelector('link[rel="canonical"]');
+        if (canonicalEl) canonicalEl.setAttribute('href', selfUrl);
+        const ogUrlEl = document.head.querySelector('meta[property="og:url"]');
+        if (ogUrlEl) ogUrlEl.setAttribute('content', selfUrl);
+        setPlaceholder('This opportunity could not be loaded',
+          'Something went wrong reaching our database. Please refresh in a moment.',
+          { noindex: false });
+        return;
+      }
     }
+    const opp = all.find(o => o.slug === slug);
 
     if (!opp) {
       setPlaceholder('Opportunity not found',
