@@ -890,19 +890,7 @@ header {
   cursor: pointer;
   padding: 0.4rem 0.25rem;
 }
-.filters-clear[hidden] { display: none; }
-.filters-done {
-  font-family: inherit;
-  font-size: 0.875rem;
-  font-weight: 600;
-  color: var(--white);
-  background: var(--body);
-  border: 1px solid var(--body);
-  border-radius: 20px;
-  padding: 0.45rem 1.25rem;
-  cursor: pointer;
-}
-.filters-done:hover { opacity: 0.9; }
+.filters-panel-actions[hidden] { display: none; }
 
 /* ── Footer ── */
 footer {
