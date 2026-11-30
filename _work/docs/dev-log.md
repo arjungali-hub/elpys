@@ -7,6 +7,23 @@ lives in the Claude Project itself, not this repo, and is the narrative canonica
 doc) — this file is the raw log a Cowork session pulls from when refreshing that
 doc, not a replacement for it.
 
+## 2026-11-30 — Filters panel: no Done button
+
+Krish: there should be no Done button; you close the panel by clicking Filters
+again.
+
+- **`index.html`:** removed `#filters-done` and its handler. The panel closes
+  by clicking the Filters button again (Escape still closes it too, for
+  keyboard users). The actions row (`#filters-panel-actions`) now holds only
+  Clear filters and is hidden entirely when no filters are on, so an empty
+  divider never shows.
+- **`styles.css`:** dropped `.filters-done` rules; `.filters-panel-actions[hidden]`
+  replaces `.filters-clear[hidden]`.
+
+Chromium at 1280 and 375: closed by default, Filters opens, Animals + age 15
+gives badge 2 / 2 cards, clicking Filters again closes with filtering kept,
+no Done button in the DOM, Clear filters resets to 6 cards.
+
 ## 2026-11-29 — Homepage filters tucked behind a "Filters" button
 
 Krish: by default none of the filters should show (except the search bar,

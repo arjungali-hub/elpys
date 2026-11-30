@@ -132,7 +132,7 @@
 
 <!-- ── Filter bar ── -->
 <!-- The filters are tucked into a panel that is closed by default: a
-     "Filters" button opens it, Done (or the button again, or Escape) closes
+     "Filters" button opens it and clicking it again (or Escape) closes
      it. Filters stay applied while it's closed, and the button shows how many
      are on. The parked search bar (feature/search-bar) goes ABOVE this row,
      outside the panel, so it stays visible when it's merged. -->
@@ -184,9 +184,8 @@
     <input type="number" id="age-input" min="1" placeholder="e.g. 15" oninput="applyAgeFilter()">
     <span class="age-filter-hint" id="all-ages-hint">Opportunities open to all ages are always shown.</span>
   </div>
-  <div class="filters-panel-actions">
-    <button type="button" class="filters-clear" id="filters-clear" hidden>Clear filters</button>
-    <button type="button" class="filters-done" id="filters-done">Done</button>
+  <div class="filters-panel-actions" id="filters-panel-actions" hidden>
+    <button type="button" class="filters-clear" id="filters-clear">Clear filters</button>
   </div>
   </div><!-- /filters-panel -->
 </div>
@@ -416,7 +415,7 @@
     const n = activeFilterCount();
     const badge = document.getElementById('filters-active-count');
     const toggle = document.getElementById('filters-toggle');
-    const clear = document.getElementById('filters-clear');
+    const clear = document.getElementById('filters-panel-actions');
     if (badge) { badge.textContent = n; badge.hidden = n === 0; }
     if (toggle) toggle.setAttribute('aria-label', n ? 'Filters, ' + n + ' on' : 'Filters');
     if (clear) clear.hidden = n === 0;
@@ -439,7 +438,6 @@
   }
   document.getElementById('filters-toggle').addEventListener('click', () =>
     setFiltersOpen(document.getElementById('filters-panel').hidden));
-  document.getElementById('filters-done').addEventListener('click', () => setFiltersOpen(false, true));
   document.getElementById('filters-clear').addEventListener('click', clearAllFilters);
   document.getElementById('filters-panel').addEventListener('keydown', e => {
     if (e.key === 'Escape') setFiltersOpen(false, true);
