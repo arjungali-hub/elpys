@@ -7,6 +7,20 @@ lives in the Claude Project itself, not this repo, and is the narrative canonica
 doc) — this file is the raw log a Cowork session pulls from when refreshing that
 doc, not a replacement for it.
 
+## 2026-11-30 — Footer: removed the "Submit an opportunity" link
+
+Krish: the header already has a big Submit button, so the footer link is
+redundant. Removed `<a href="/submit">Submit an opportunity</a>` from the
+footer of all 13 pages that had it (404, about, admin-login, feedback,
+how-we-check, index, login, map, opportunities-detail, privacy, signup,
+submit, terms). Four of those (login, signup, admin-login, submit) have no
+header Submit button. Removed there too so the footer is identical
+everywhere; /submit linked to itself, and the others are sign-in pages.
+`.footer-inner` is a flex column with gap, so no spacing change was needed.
+Checked in Chromium: footer now shows "Let us know" and the About / How we
+check / Privacy Policy / Terms of Service row; the header button is still
+there on the homepage and about.
+
 ## 2026-11-30 — Weekly digest spread across all seven days (fits Resend's free plan)
 
 **Why.** Resend's free plan allows 100 emails a day and 3,000 a month in total,
