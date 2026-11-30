@@ -7,6 +7,23 @@ lives in the Claude Project itself, not this repo, and is the narrative canonica
 doc) — this file is the raw log a Cowork session pulls from when refreshing that
 doc, not a replacement for it.
 
+## 2026-11-30 — Designed Supabase account emails (confirm sign-up, reset password)
+
+Krish: the Supabase auth emails look plain. They're sent by Supabase Auth
+(through Resend via Supabase's SMTP settings) and their templates live in
+the Supabase dashboard, which no tool here can edit. So the designs are in
+`supabase/email-templates/` (confirm-signup.html, reset-password.html, and a
+README with where to paste each and its subject) for Krish to paste under
+Authentication → Emails. Subjects: "Confirm your Elpys account", "Reset your
+Elpys password".
+
+Same look as the digest and inbox alerts: grey page, white card, "elpys."
+wordmark with the orange dot, dark button, plain-link fallback, a "wasn't you?"
+line. Table layout and inline styles only, so Gmail/Outlook render it. Uses
+only Supabase's `{{ .ConfirmationURL }}` and `{{ .Email }}`. The site uses
+only these two templates (no magic link / invite / email change). Previewed in
+Chromium at 700 and 375 wide with sample values, no overflow.
+
 ## 2026-11-30 — "Forgot password?" on the login page; change password on /account; homepage tab title back to "Elpys"
 
 Krish asked how to reset his password: the site had no reset flow at all (no
