@@ -1,6 +1,21 @@
-const SUPABASE_REST = process.env.SUPABASE_URL;
+// Same as api/send-digest.js and api/review-alerts.js: tolerates SUPABASE_URL
+// given with or without the /rest/v1/ suffix. Used bare, a value without it
+// would have sent every unsubscribe to a URL that 404s.
+function restBase(url) {
+  if (!url) return null;
+  let u = String(url).trim();
+  if (!u.endsWith('/')) u += '/';
+  if (!/\/rest\/v1\/$/.test(u)) u += 'rest/v1/';
+  return u;
+}
+
+const SUPABASE_REST = restBase(process.env.SUPABASE_URL);
 const SUPABASE_KEY  = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
+// Answers GET (the link in every digest) and POST alike, on purpose: the
+// digest's List-Unsubscribe-Post header (RFC 8058 one-click) has mail apps
+// POST to this same URL, with the id in the query string and no page view.
+// Don't add a GET-only check here, or the mail-app Unsubscribe button breaks.
 module.exports = async function handler(req, res) {
   const { id } = req.query;
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
