@@ -7,6 +7,108 @@ lives in the Claude Project itself, not this repo, and is the narrative canonica
 doc) — this file is the raw log a Cowork session pulls from when refreshing that
 doc, not a replacement for it.
 
+## 2026-11-30 — Site email moved from Gmail SMTP (Nodemailer) to Resend
+
+All email this repo sends (the weekly digest, and the submission/feedback/
+review alerts to our inbox) now goes through Resend's HTTP API with the
+built-in `fetch`. No SDK; `nodemailer` is removed from package.json (there is
+no lockfile), so the repo has no npm dependencies at all. Supabase Auth's own
+emails are moved to Resend separately in Supabase's SMTP settings; no code here
+sends those.
+
+**From / Reply-To.** From is hard-coded `Elpys <notifications@elpysvolunteering.com>`
+(the verified Resend domain). Reply-To stays `hello.elpys@gmail.com`, because
+nothing can receive mail at notifications@. Alert recipient (`ALERT_TO`) is
+unchanged.
+
+**`lib/sendEmail.js`** (rewritten)
+- `sendEmail({ to, subject, html, text, headers })`: same contract as before,
+  resolving when Resend accepted it and throwing otherwise (adminAlert.js and
+  every caller depend on that). `to` sent as an array; optional `headers`
+  passed through. Missing `RESEND_API_KEY` throws "RESEND_API_KEY is not set"
+  before any request.
+- 8s AbortController timeout per request. Retries only on 5xx and on 429
+  `rate_limit_exceeded`, at most 2, total wait ≤ 2s (retry-after honored but
+  capped). One random `Idempotency-Key` per call, reused for its retries.
+  Errors read "Resend rejected the request (HTTP 422 validation_error): …"
+  with `.status`/`.code`; the key is scrubbed from any message.
+- `sendEmail.batch(messages, { idempotencyPrefix, deadline })`: chunks of 100
+  to `/emails/batch`, sequential, `x-batch-validation: permissive`, key
+  `<prefix>-<chunkIndex>`. Returns `{ results }` with one `sent` / `failed` /
+  `unsent` entry per message (unsent = the deadline arrived before its chunk).
+  A whole-chunk refusal fails that chunk only; later chunks are still tried.
+
+**What the Resend docs said (checked 2026-11-30)**, where it differs from or
+adds to what the task assumed:
+- 429 means three things: `rate_limit_exceeded` (10 requests/second per team)
+  and `daily_quota_exceeded` / `monthly_quota_exceeded`. Quota 429s are NOT
+  retried, since retrying can't help before the quota resets (midnight UTC).
+- Batch items do support custom `headers` (only attachments are unsupported),
+  so the digest stays on the batch endpoint.
+- `x-batch-validation` is not on the REST reference page. It appears in
+  Resend's CLI docs (strict default / permissive) and in the official
+  resend-node source, whose types give the permissive response as
+  `{ data: [{ id }], errors: [{ index, message }] }`. Results are mapped by
+  the error indexes.
+- Idempotency keys: max 256 chars, remembered 24h; a retry with the same key
+  returns the original response. Resend keeps sent email data 30 days.
+- resend.com is blocked from this container, so the pages were read through a
+  Vercel sandbox (curl of the docs' .md pages and llms-full.txt) plus the
+  OpenAPI spec and resend-node source on GitHub.
+
+**`api/send-digest.js`**
+- CONCURRENCY loop replaced by one `sendEmail.batch` call with a random run id
+  (`digest-<runId>-<chunk>`; not date-based, so a second manual run the same
+  day isn't swallowed). Same 50s budget inside the 60s maxDuration (it stops
+  chunks from starting and retries from waiting past it), same loud TRUNCATED
+  log, same `failed` list, same response fields.
+- Each digest now carries `List-Unsubscribe: <…/api/unsubscribe?id=…>` (the
+  same `unsubUrl` the body links) and `List-Unsubscribe-Post:
+  List-Unsubscribe=One-Click`.
+- Over 80 built emails logs a warning: Resend's free plan allows 100 emails a
+  day across all site email (digest + alerts + Supabase account emails).
+  Doesn't block the send; past the cap sends fail as daily_quota_exceeded.
+- The long send-phase comment is rewritten for Resend (Gmail pool/recipient-cap
+  reasoning removed; the truncation reasoning kept).
+
+**`api/unsubscribe.js`**: it already handled POST exactly like GET (no method
+check, id read from the query), so one-click works; a comment now says not to
+add a GET-only check. It also now uses the same `restBase()` as the other
+functions, tolerating SUPABASE_URL with or without `/rest/v1/` (admin.js
+documents the value as including it, so this is a safety net, not a live fix).
+Not changed: a GET still unsubscribes immediately, so a mail scanner that
+prefetches links could unsubscribe someone. With one-click POST in place, GET
+could later become a "confirm" page.
+
+**Privacy policy (section 6)**: new Resend row (digest, account emails,
+inbox notifications; receives your email address and the email content, keeps
+sent email 30 days). The Google row no longer says the digest goes through
+Gmail; it still hosts our inbox where notifications arrive, and serves the
+font. Last updated November 30, 2026. `.gitignore` comment now lists
+RESEND_API_KEY instead of GMAIL_APP_PASSWORD.
+
+**Tests** (no real network; global.fetch stubbed):
+- `test/send-email.test.js` rewritten: URL/method/auth; from, reply_to, `to`
+  array, passthrough; headers; missing key (no fetch); 422 not retried with
+  status + message; 403 not retried; 429→200 with the same key; daily-quota
+  429 not retried; 500×3 throws after 2 retries; capped retry-after; key never
+  in errors (including echoed, non-JSON and network-failure cases); batch
+  250 → 100/100/50 in order, permissive errors mapped to the right people,
+  per-chunk keys stable across retries, whole-chunk refusal, deadline → unsent.
+- New `test/digest-resend.test.js`: real digest + real sendEmail against
+  stubbed Supabase/Resend. Each email's List-Unsubscribe is its own URL and
+  matches the body link; one-click header; a bad address fails alone (sent 2 /
+  failed 1); two runs get different keys; >80 logs the cap warning; a POST to
+  /api/unsubscribe unsubscribes and returns 2xx.
+- `test/digest-interest-match.test.js`: its sendEmail stub gained `.batch`;
+  assertions unchanged. alert-emails and review-alerts unchanged.
+- Full suite 45/45 with node_modules deleted; `node --check` on every changed
+  file.
+
+**For Krish:** `GMAIL_USER` and `GMAIL_APP_PASSWORD` are no longer read by any
+code. Delete them from Vercel once a real email (an inbox alert, or the next
+digest) has been confirmed delivered through Resend.
+
 ## 2026-11-30 — Filters panel: no Done button
 
 Krish: there should be no Done button; you close the panel by clicking Filters

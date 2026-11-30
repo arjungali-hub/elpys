@@ -13,7 +13,10 @@ process.env.CRON_SECRET = 'cron';
 const sent = [];
 require.cache[path.resolve(__dirname, '../lib/sendEmail.js')] = {
   id: 'sendEmail', filename: path.resolve(__dirname, '../lib/sendEmail.js'), loaded: true,
-  exports: async (mail) => { sent.push(mail); },
+  exports: Object.assign(async (mail) => { sent.push(mail); }, {
+    // The digest sends through sendEmail.batch (Resend's batch endpoint).
+    batch: async (messages) => { messages.forEach(m => sent.push(m)); return { results: messages.map(() => ({ status: 'sent' })) }; },
+  }),
 };
 const handler = require('../api/send-digest');
 

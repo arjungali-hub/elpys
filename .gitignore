@@ -18,7 +18,7 @@ loading animations/
 
 # Secrets — none of these should ever be committed. Real values live in the
 # Vercel project settings (SUPABASE_SERVICE_ROLE_KEY, ADMIN_PASSWORD,
-# TURNSTILE_SECRET_KEY, CRON_SECRET, GMAIL_APP_PASSWORD).
+# TURNSTILE_SECRET_KEY, CRON_SECRET, RESEND_API_KEY).
 .env
 .env.*
 !.env.example

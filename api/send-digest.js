@@ -184,64 +184,65 @@ module.exports = async function handler(req, res) {
       }).join('\n\n') +
       '\n\n---\nUnsubscribe: ' + unsubUrl;
 
-    jobs.push({ to: to, html: html, text: text });
+    // List-Unsubscribe gives mail apps their own "Unsubscribe" button; the
+    // -Post header (RFC 8058) makes it one click: the app POSTs to the same
+    // URL, which api/unsubscribe.js handles exactly like the GET link.
+    jobs.push({ to: to, html: html, text: text, headers: {
+      'List-Unsubscribe': '<' + unsubUrl + '>',
+      'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+    } });
   }
 
   // ── Send phase ────────────────────────────────────────────────────────────
   //
   // This used to be a plain `await sendEmail(...)` inside the loop above: one
-  // send at a time, under this function's maxDuration. That works fine at one
-  // subscriber and dies somewhere around 20-40 — not with an error, but by
-  // being killed mid-loop. Some people would get that week's digest, the rest
-  // silently would not, and because the opportunity query keys off
-  // published_at within the last 7 days, the next run would not cover them
-  // either: the same tail can miss week after week with nothing to show for it.
+  // send at a time, under this function's maxDuration. That dies, not with an
+  // error but by being killed mid-loop: some people get that week's digest,
+  // the rest silently do not, and because the opportunity query keys off
+  // published_at within the last 7 days, the next run does not cover them
+  // either. The same tail could miss week after week with nothing to show.
   //
-  // Three things changed. Sends now run CONCURRENCY at a time through the
-  // pooled transport in lib/sendEmail.js (pool: true, created once at module
-  // scope, so the connections are already there to reuse). This function's
-  // maxDuration is raised to 60s in vercel.json — a per-function override, not
-  // a change to the 10s the other endpoints get. And the run stops on its own
-  // before the platform kills it, so a truncated run REPORTS itself instead of
-  // vanishing.
+  // Now every digest goes through Resend's batch endpoint (lib/sendEmail.js,
+  // sendEmail.batch): up to 100 personalized emails per request, requests one
+  // after another. Permissive validation means one bad address fails alone
+  // and lands in `failed`; everyone else's still goes. maxDuration is 60s for
+  // this function only (vercel.json); the run keeps its own 50s budget and
+  // stops itself before the platform would kill it, so a truncated run
+  // REPORTS itself instead of vanishing. Batch requests don't start, and
+  // retries don't wait, past that budget.
   //
-  // Gmail's other per-message cap (100 recipients across To/Cc/Bcc) does not
-  // apply here and never will, regardless of how large the subscriber list
-  // grows: each send below is addressed to exactly one person, because the
-  // content itself is personalized per subscriber (their own matched
-  // opportunities) — there is no Bcc list to batch. Checked directly against
-  // this function before assuming otherwise (see dev-log, 2026-09-21).
+  // Idempotency: one random run id per run, so each chunk's key is
+  // digest-<runId>-<chunk>. A retry of a chunk can never deliver it twice, and
+  // a second run the same day (Krish sometimes triggers it by hand to test)
+  // is a genuinely new send, which a date-based key would have swallowed.
   //
-  // Gmail's own cap (~500 recipients/day on a consumer account) is now the
-  // binding constraint rather than the timeout, which is the right way round:
-  // it is a documented number rather than a cliff nobody sees coming. Not
-  // tracked here — the subscriber list is nowhere close — but if it ever
-  // needs to be, this loop is where a running total per rolling 24h would go.
-  const CONCURRENCY = 4;
+  // Resend's free plan allows 100 emails per UTC day IN TOTAL: this digest,
+  // the inbox alerts and Supabase's account emails together. Past that every
+  // send fails with daily_quota_exceeded (lands in `failed`, not retried).
   const BUDGET_MS   = 50 * 1000;  // 60s limit, 10s of headroom for everything else
+  const DAILY_WARN  = 80;
+  const SUBJECT     = 'New volunteer opportunities this week — Elpys';
   const startedAt   = Date.now();
   let truncated     = false;
 
-  for (let i = 0; i < jobs.length; i += CONCURRENCY) {
-    if (Date.now() - startedAt > BUDGET_MS) {
-      truncated = true;
-      break;
-    }
-    const batch = jobs.slice(i, i + CONCURRENCY);
-    // allSettled, not all: one rejection must not abandon the rest of its own
-    // batch, let alone the run.
-    const results = await Promise.allSettled(batch.map(job =>
-      sendEmail({ to: job.to, subject: 'New volunteer opportunities this week — Elpys', html: job.html, text: job.text })
-    ));
-    results.forEach((r, n) => {
-      if (r.status === 'fulfilled') { sent++; return; }
-      // One undeliverable address must not end the run. This used to return
-      // straight out of the handler, so every remaining subscriber got nothing.
-      const err = r.reason;
-      console.error('Failed to send to', batch[n].to, err && err.message);
-      failed.push({ to: batch[n].to, error: (err && err.message) || String(err) });
-    });
+  if (jobs.length > DAILY_WARN) {
+    console.warn('Digest: ' + jobs.length + ' emails to send. Resend\'s free plan allows 100 per day across ' +
+      'ALL site email (digest, alerts, account emails), so this run may hit the daily cap.');
   }
+
+  const runId = crypto.randomUUID();
+  const { results } = await sendEmail.batch(
+    jobs.map(job => ({ to: job.to, subject: SUBJECT, html: job.html, text: job.text, headers: job.headers })),
+    { idempotencyPrefix: 'digest-' + runId, deadline: startedAt + BUDGET_MS }
+  );
+  results.forEach((r, n) => {
+    if (r && r.status === 'sent') { sent++; return; }
+    if (r && r.status === 'unsent') { truncated = true; return; }
+    // One undeliverable address must not end the run.
+    const error = (r && r.error) || 'Unknown error';
+    console.error('Failed to send to', jobs[n].to, error);
+    failed.push({ to: jobs[n].to, error });
+  });
 
   if (truncated) {
     // Loud on purpose. A partial digest is the failure this whole restructure
@@ -251,7 +252,7 @@ module.exports = async function handler(req, res) {
       'Digest TRUNCATED on time budget: sent ' + sent + ' of ' + jobs.length +
       ' built messages in ' + Math.round((Date.now() - startedAt) / 1000) + 's. ' +
       (jobs.length - sent - failed.length) + ' subscriber(s) got nothing this week. ' +
-      'Raise CONCURRENCY, raise maxDuration, or move to a batch email provider.'
+      'Raise maxDuration in vercel.json, or split the digest across runs.'
     );
   }
 
