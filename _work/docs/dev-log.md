@@ -7,6 +7,91 @@ lives in the Claude Project itself, not this repo, and is the narrative canonica
 doc) — this file is the raw log a Cowork session pulls from when refreshing that
 doc, not a replacement for it.
 
+## 2026-11-30 — Weekly digest spread across all seven days (fits Resend's free plan)
+
+**Why.** Resend's free plan allows 100 emails a day and 3,000 a month in total,
+and that also covers Supabase's sign-up / password-reset emails and the inbox
+alerts. A Monday-only digest to everyone would break at about 100 subscribers.
+
+**The numbers.** `DIGEST_DAILY_CAP = 90` leaves about 10 a day for other email.
+7 × 90 = **630 subscribers** is the most the free plan supports; with every day
+full that's about 2,700–2,790 digest emails a month, leaving roughly 210–300
+for everything else. `DIGEST_WARN_AT = 560` (an average of 80 a day) is the
+early warning, where the room left for account and alert emails gets thin.
+
+**How it works now (`api/send-digest.js`).**
+- Every subscriber has a fixed digest day, `profiles.digest_day`: a UTC weekday,
+  0 = Sunday … 6 = Saturday (JavaScript's `getUTCDay()`). The cron now runs
+  daily (`vercel.json`: `0 8 * * *`, was `0 8 * * 1`) and sends only to that
+  day's group. Each person still gets one email a week, always the same weekday.
+- **Assignment** happens inside the run (not at sign-up; `handle_new_user`
+  untouched): anyone without a day goes, oldest profile first, to the day with
+  the fewest eligible subscribers; ties go to the soonest day counting from
+  tomorrow, so nobody gets a digest the day they're assigned.
+- **Rebalancing**: a day over 90 moves its extra people, newest profiles first,
+  to the least-full days with room. Nobody else's day changes.
+- **Windows**: each person's digest covers (`digest_sent_through`,
+  run start], i.e. everything since their last digest; 7 days back for a first
+  digest; never more than 14 days back. One opportunities query per run
+  (covering the earliest window), filtered per person in code. Timestamps are
+  compared in microseconds (Postgres precision), not JS milliseconds, so a
+  listing can't fall between two windows.
+- **Progress**: `digest_sent_through` = run start only for people Resend
+  accepted and people with no matches. Failed, unsent (time budget) and
+  carried people keep their old value, so their next digest covers the gap.
+  A failed progress write means at worst a listing seen twice, never missed.
+- **Same-day reruns** can't double-send: covered people's window is empty.
+- **Over capacity** (> 630): everyone keeps a day, each day sends at most 90
+  (longest-waiting first), the rest are carried to a later run, logged loudly,
+  and a "past the free plan" alert goes to hello.elpys at most once a day.
+  **Early warning** (> 560): a "getting close" alert at most once a week. Both
+  only from the scheduled run; when each was last sent is kept in the existing
+  `task_runs` table (rows `digest_capacity_alert` / `digest_warn_alert`), no new
+  table. Both use lib/adminAlert.js's `layout`.
+- `?day=0..6` picks a group for testing, admin password only; the cron always
+  uses today. New response fields: `day`, `groupSize`, `assigned`, `moved`, plus
+  `carried` and `progressNotSaved`. All the old fields, the 50s budget, the
+  TRUNCATED report, the `failed` list, unsubscribe headers and the >80-emails
+  log warning are kept.
+- "No new opportunities" no longer ends the run early: it still assigns,
+  rebalances, and advances today's group, and just sends nothing.
+
+**Database** (`supabase/migrations/20261130000000_digest_day_rotation.sql`,
+run by Krish in the SQL editor on 2026-11-30): `digest_day smallint` (check
+0–6) and `digest_sent_through timestamptz` on `profiles`, with comments; every
+existing profile set to Monday (1), so the one current subscriber keeps Monday.
+The update policy let a signed-in user change ANY column of their own row
+(table-level UPDATE grant), so a trigger, `profiles_protect_digest_columns`,
+now refuses changes to these two columns from the `authenticated`/`anon`
+roles (and blanks them on a user INSERT). The service role and the SQL editor
+are unaffected; account.html only ever updates interests, availability and
+unsubscribed, one at a time.
+
+Verified after the SQL ran: both columns present; 1 profile, on day 1; the
+check constraint and trigger exist. As the signed-in subscriber (role
+`authenticated`, in a transaction forced to roll back) updating interests,
+availability and unsubscribed changed 1 row each, and changing `digest_day`
+was refused ("managed by Elpys"). As `service_role` it changed. The row was
+unchanged afterwards.
+
+Site wording: no visitor-facing page names a day; they say "weekly", which
+stays true. Nothing changed.
+
+Tests: new `test/digest-rotation.test.js` (16 tests against an in-memory fake
+of the Supabase REST calls and Resend, through the real lib/sendEmail.js):
+assignment and ties, no change without overflow, 100 → 90 + 10 newest moved,
+7/14-day windows, microsecond comparison, today's group only, progress for
+accepted / no-match vs failed / unsent, same-day rerun, nothing-new run, a
+listing in exactly one digest across a move, `?day=` ignored without the
+admin password, early warning once a week at 570 and none at 550, 700 →
+90 sent + 10 carried + one alert a day and carried go first next time, failed
+day saves. Older digest tests: fixtures now put subscribers on today's day and
+give listings a publish time; assertions unchanged. Full suite 61/61.
+
+**Noticed, not changed:** `task_runs` has no `review_alerts` row, which
+api/review-alerts.js writes after each successful daily run. Worth checking
+its Vercel logs.
+
 ## 2026-11-30 — Site email moved from Gmail SMTP (Nodemailer) to Resend
 
 All email this repo sends (the weekly digest, and the submission/feedback/

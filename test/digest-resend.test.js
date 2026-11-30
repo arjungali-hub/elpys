@@ -14,12 +14,13 @@ process.env.RESEND_API_KEY = 're_test_not_real';
 
 const future = new Date(Date.now() + 10 * 86400e3).toISOString().slice(0, 10);
 const OPPS = [{ id: 1, name: 'Tutoring Club', category: 'education', description: 'd', slug: 'tutoring-club', when: '',
-                opportunity_type: 'one_time', event_date: future }];
+                opportunity_type: 'one_time', event_date: future, published_at: new Date(Date.now() - 86400e3).toISOString() }];
+const TODAY = new Date().getUTCDay();   // everyone is in today's group of the rotation
 const UUIDS = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', '33333333-3333-4333-8333-333333333333'];
 const PROFILES = [
-  { id: UUIDS[0], email: 'a@example.com', interests: ['Education'], availability: {} },
-  { id: UUIDS[1], email: 'not-an-address', interests: ['Education'], availability: {} },
-  { id: UUIDS[2], email: 'c@example.com', interests: ['Education'], availability: {} },
+  { id: UUIDS[0], email: 'a@example.com', interests: ['Education'], availability: {}, digest_day: TODAY },
+  { id: UUIDS[1], email: 'not-an-address', interests: ['Education'], availability: {}, digest_day: TODAY },
+  { id: UUIDS[2], email: 'c@example.com', interests: ['Education'], availability: {}, digest_day: TODAY },
 ];
 
 let resendCalls = [], patches = [];
@@ -91,7 +92,7 @@ test('a second run gets a different idempotency key (never swallowed as a duplic
 test('over 80 built emails logs a daily-cap warning but still sends', async () => {
   resendCalls = [];
   const saved = PROFILES.splice(0, PROFILES.length);
-  for (let i = 0; i < 85; i++) PROFILES.push({ id: '44444444-4444-4444-8444-' + String(i).padStart(12, '0'), email: 'u' + i + '@example.com', interests: ['Education'], availability: {} });
+  for (let i = 0; i < 85; i++) PROFILES.push({ id: '44444444-4444-4444-8444-' + String(i).padStart(12, '0'), email: 'u' + i + '@example.com', interests: ['Education'], availability: {}, digest_day: TODAY });
   const warned = [], l = console.log, w = console.warn;
   console.log = () => {}; console.warn = (...a) => warned.push(a.join(' '));
   const r = await run(digest, { method: 'GET', headers: { authorization: 'Bearer cron' }, query: {} });

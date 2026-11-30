@@ -22,13 +22,16 @@ const handler = require('../api/send-digest');
 
 const future = new Date(Date.now() + 10 * 86400e3).toISOString().slice(0, 10);
 const listing = (id, name, category) => ({ id, name, category, description: 'd', slug: name.toLowerCase().replace(/ /g, '-'),
-                                           when: '', opportunity_type: 'one_time', event_date: future });
+                                           when: '', opportunity_type: 'one_time', event_date: future,
+                                           published_at: new Date(Date.now() - 86400e3).toISOString() });
+// Everyone is in today's group of the seven-day rotation (UTC weekday).
+const TODAY = new Date().getUTCDay();
 const OPPS = [listing(1, 'Tutoring Club', 'education'), listing(2, 'Peer Support', 'community, mental health'),
               listing(3, 'Dog Walk', 'animals'), listing(4, 'Edited By Hand', 'Education')];
 const PROFILES = [
-  { id: 'a', email: 'a@example.com', interests: ['Community', 'Education'], availability: {} },   // as account.html saves it
-  { id: 'b', email: 'b@example.com', interests: ['Mental health'], availability: {} },
-  { id: 'c', email: 'c@example.com', interests: ['Food'], availability: {} },
+  { id: 'a', email: 'a@example.com', interests: ['Community', 'Education'], availability: {}, digest_day: TODAY },   // as account.html saves it
+  { id: 'b', email: 'b@example.com', interests: ['Mental health'], availability: {}, digest_day: TODAY },
+  { id: 'c', email: 'c@example.com', interests: ['Food'], availability: {}, digest_day: TODAY },
 ];
 global.fetch = async (url) => {
   const json = data => ({ ok: true, status: 200, json: async () => data, text: async () => JSON.stringify(data) });
