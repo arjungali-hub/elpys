@@ -7,6 +7,27 @@ lives in the Claude Project itself, not this repo, and is the narrative canonica
 doc) — this file is the raw log a Cowork session pulls from when refreshing that
 doc, not a replacement for it.
 
+## 2026-11-30 — The Elpys logo on every email
+
+Krish asked for the real logo on the emails, all of them. Email apps (Gmail
+included) don't render the inline SVG wordmark the site header uses, so it's
+now a PNG: `logos/elpys-email-logo.png`, 334×210, transparent, rendered from
+the header's own `.site-name` markup (Baloo 2 700, flame "l", torch base,
+sparkles) at 3x in Chromium with the real font, then trimmed. Shown at
+112×70 with `alt="Elpys"` so blocked images still read as the name. `/logos/`
+is already excluded from the slug rewrite, so it's served as a plain file.
+
+Replaced the text "Elpys" heading with it in:
+- `lib/adminAlert.js` `layout()`: submission and feedback alerts, the review
+  alerts (api/review-alerts.js builds on layout), and the digest
+  capacity/early-warning alerts;
+- `api/send-digest.js` `buildDigest()`: the weekly digest;
+- `supabase/email-templates/confirm-signup.html` and `reset-password.html`,
+  which use the absolute production URL (Krish re-pastes them into Supabase).
+
+Previews of the digest, a submission alert, a review alert and the reset
+email rendered in Chromium with the logo loaded. Tests 61/61.
+
 ## 2026-11-30 — Designed Supabase account emails (confirm sign-up, reset password)
 
 Krish: the Supabase auth emails look plain. They're sent by Supabase Auth

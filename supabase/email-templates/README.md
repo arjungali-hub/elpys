@@ -17,4 +17,5 @@ variables and must stay exactly as written. The site uses only these two
 templates (no magic links, invites, or email changes).
 
 Style matches the weekly digest and the inbox alerts: grey page, white card,
-dark button. Tables and inline styles only, so Gmail and Outlook render it.
+the Elpys logo (https://www.elpysvolunteering.com/logos/elpys-email-logo.png,
+a PNG because email apps don't show SVG), dark button. Tables and inline styles only, so Gmail and Outlook render it.
