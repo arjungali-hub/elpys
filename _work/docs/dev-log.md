@@ -7,6 +7,48 @@ lives in the Claude Project itself, not this repo, and is the narrative canonica
 doc) — this file is the raw log a Cowork session pulls from when refreshing that
 doc, not a replacement for it.
 
+## 2026-11-30 — "Forgot password?" on the login page; change password on /account; homepage tab title back to "Elpys"
+
+Krish asked how to reset his password: the site had no reset flow at all (no
+resetPasswordForEmail / updateUser anywhere), although the privacy policy
+already mentioned password-reset emails.
+
+- **`login.html`:** a "Forgot password?" link under the password field opens a
+  "Reset your password" panel (prefilled with the email typed above) that
+  calls `supabase.auth.resetPasswordForEmail(email, { redirectTo:
+  location.origin + '/account?reset=1' })`. It shows the same message whether
+  or not the address has an account (no account enumeration); real failures
+  (e.g. Supabase's resend rate limit) show as errors. `?reset=expired` opens
+  the panel with "That reset link has expired or was already used."
+- **`account.html`:** new Password block ("Change password", new + confirm,
+  `supabase.auth.updateUser({ password })`, same 8-char/weak_password wording as
+  signup). Arriving from a reset link (`type=recovery` in the hash, read before
+  supabase-js consumes it, or `?reset=1`) moves it to the top as "Choose a new
+  password" in a bordered box; on success the URL is tidied to /account. An
+  expired link (error_code in the hash) redirects to /login?reset=expired, and
+  init() is skipped so its own no-session redirect can't race it away.
+- No new route: /account and /login are already in the slug-rewrite exclusion
+  lists (vercel.json and middleware.js), which a new /reset-password page
+  would have needed in both.
+- **Supabase setting this depends on (Krish to check):** Authentication → URL
+  Configuration → Redirect URLs must allow
+  `https://www.elpysvolunteering.com/account` (e.g.
+  `https://www.elpysvolunteering.com/**`); otherwise Supabase sends the link to
+  the Site URL (the homepage) and there's no password box. The reset email
+  goes out through Supabase's SMTP settings, i.e. Resend.
+- **`index.html`:** `<title>` back to "Elpys" (Krish: the tab text was too
+  long). It was "Elpys — Verified Volunteer Opportunities for Teens" since
+  2026-11-29 for search results; the meta description still describes the site.
+
+Checked in Chromium with the real supabase-js 2.112.3 (from npm, its sha384
+matches the page's SRI) and mocked Supabase auth/REST: the panel opens and
+prefills, POST /auth/v1/recover carries redirect_to=…/account?reset=1, success
+and rate-limit messages; a recovery-hash landing shows "Choose a new password"
+first and clears the hash; short / mismatched / weak_password messages; save
+sends one PUT /auth/v1/user and tidies the URL; an expired link lands on
+/login?reset=expired with the panel open. 1280 and 375, no overflow, no page
+errors.
+
 ## 2026-11-30 — Footer: removed the "Submit an opportunity" link
 
 Krish: the header already has a big Submit button, so the footer link is

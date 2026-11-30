@@ -29,6 +29,12 @@
     /* .form-status and its .error/.success colours now live in styles.css. */
     .auth-switch { margin-top: 1.5rem; font-size: 0.9rem; color: var(--muted); }
     .auth-switch a { color: var(--body); text-decoration: underline; }
+    .forgot-link { align-self: flex-start; font-family: inherit; font-size: 0.8125rem; color: var(--muted); background: none; border: none; padding: 0; text-decoration: underline; cursor: pointer; margin-top: -0.6rem; }
+    .forgot-link:hover { color: var(--body); }
+    .reset-panel { margin-top: 2rem; padding: 1.25rem; border: 1px solid var(--border); border-radius: var(--radius); }
+    .reset-panel[hidden] { display: none; }
+    .reset-panel h2 { font-size: 1rem; font-weight: 700; margin-bottom: 0.35rem; }
+    .reset-panel p { font-size: 0.875rem; color: #444; line-height: 1.55; margin-bottom: 1rem; }
   </style>
   <script src="analytics.js"></script>
 </head>
@@ -63,9 +69,24 @@
           <input type="password" id="li-password" name="password" required autocomplete="current-password" placeholder="Your password">
         </div>
 
+        <button type="button" class="forgot-link" id="forgot-link" aria-expanded="false" aria-controls="reset-panel">Forgot password?</button>
         <button type="submit" class="submit-btn" id="submit-btn">Log in →</button>
-
       </form>
+      <!-- Password reset: Supabase emails a link (sent through Resend via
+           Supabase's SMTP settings). The link signs the person in and opens
+           /account?reset=1, where account.html asks for a new password. -->
+      <div class="reset-panel" id="reset-panel" hidden>
+        <h2>Reset your password</h2>
+        <p>Enter the email you signed up with and we'll send you a link to choose a new password.</p>
+        <div class="form-status" id="reset-status"></div>
+        <form class="auth-form" id="reset-form" novalidate>
+          <div class="field">
+            <label for="rs-email">Email</label>
+            <input type="email" id="rs-email" name="email" required autocomplete="email" placeholder="you@example.com">
+          </div>
+          <button type="submit" class="submit-btn" id="reset-btn">Send reset link →</button>
+        </form>
+      </div>
 
       <p class="auth-switch">Don't have an account? <a href="/signup">Sign up →</a></p>
       <p style="margin-top:2.5rem;font-size:0.8125rem;color:var(--muted);"><a href="/admin-login" style="color:var(--muted);">Admin login →</a></p>
@@ -131,6 +152,59 @@
     }
 
     location.replace('/');
+  });
+
+  // ── Forgot password ─────────────────────────────────────────────────────
+  var resetPanel  = document.getElementById('reset-panel');
+  var forgotLink  = document.getElementById('forgot-link');
+  var resetForm   = document.getElementById('reset-form');
+  var resetBtn    = document.getElementById('reset-btn');
+  var resetStatus = document.getElementById('reset-status');
+
+  // Back from an expired or already-used reset link (account.html sends it here).
+  if (new URLSearchParams(location.search).get('reset') === 'expired') {
+    resetPanel.hidden = false;
+    forgotLink.setAttribute('aria-expanded', 'true');
+    resetStatus.textContent = 'That reset link has expired or was already used. Send yourself a new one below.';
+    resetStatus.className = 'form-status error';
+    resetStatus.style.display = 'block';
+  }
+
+  forgotLink.addEventListener('click', function () {
+    var open = resetPanel.hidden;
+    resetPanel.hidden = !open;
+    forgotLink.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open) {
+      var typed = form.elements.email.value.trim();
+      if (typed && !resetForm.elements.email.value) resetForm.elements.email.value = typed;
+      resetForm.elements.email.focus();
+    }
+  });
+
+  function showReset(msg, type) {
+    resetStatus.textContent   = msg;
+    resetStatus.className     = 'form-status ' + type;
+    resetStatus.style.display = 'block';
+  }
+
+  resetForm.addEventListener('submit', async function (e) {
+    e.preventDefault();
+    resetStatus.style.display = 'none';
+    var email = resetForm.elements.email.value.trim();
+    if (!email || email.indexOf('@') === -1) return showReset('Please enter the email you signed up with.', 'error');
+    Loading.setBusy(resetBtn, 'Sending');
+    var result = await _supa.auth.resetPasswordForEmail(email, {
+      redirectTo: location.origin + '/account?reset=1',
+    });
+    Loading.clearBusy(resetBtn);
+    // The same message whether or not an account exists for that address, so
+    // this form can't be used to find out who has an Elpys account. Only a
+    // real failure (e.g. asking again too soon) is shown as an error.
+    if (result.error && result.error.code !== 'user_not_found') {
+      return showReset(result.error.message || 'Something went wrong. Please try again in a minute.', 'error');
+    }
+    showReset('If there\'s an Elpys account for ' + email + ', a reset link is on its way. ' +
+      'It can take a few minutes, so check your spam folder too.', 'success');
   });
 </script>
 <script src="beta-banner.js"></script>
