@@ -493,7 +493,11 @@ function buildDigest(profile, matched, siteUrl) {
     '<!DOCTYPE html><html><body style="font-family:-apple-system,BlinkMacSystemFont,\'Segoe UI\',Helvetica,Arial,sans-serif;' +
     'background:#F7F7F7;margin:0;padding:2rem 1rem;">' +
     '<div style="max-width:540px;margin:0 auto;background:#fff;border-radius:12px;padding:2rem;border:1px solid #E5E7EB;">' +
-      '<p style="font-size:1.25rem;font-weight:700;letter-spacing:-0.02em;margin:0 0 0.25rem;color:#1A1A1A;">Elpys</p>' +
+      // The site's wordmark as a PNG (logos/elpys-email-logo.png, 3x for sharp
+      // screens): email apps don't render the site's inline SVG. alt keeps
+      // "Elpys" readable where images are blocked.
+      '<img src="' + siteUrl + '/logos/elpys-email-logo.png" width="112" height="70" alt="Elpys" ' +
+        'style="display:block;border:0;width:112px;height:70px;margin:0 0 0.75rem;">' +
       '<p style="font-size:0.875rem;color:#888;margin:0 0 1.75rem;">New volunteer opportunities matching your interests</p>' +
       itemsHtml +
       '<p style="font-size:0.875rem;color:#444;margin-top:1.5rem;line-height:1.55;">' +
