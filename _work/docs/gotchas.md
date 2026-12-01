@@ -31,3 +31,17 @@ connector. Use a comma, a dash, or `chr(59)` if a literal semicolon is
 genuinely required in the text. For multi-line text, build it with
 `|| chr(10) ||` concatenation rather than embedding newlines and punctuation
 in one long string literal.
+
+## Vercel cron jobs silently 401 without a CRON_SECRET env var
+
+**What happens:** Vercel only adds `Authorization: Bearer <CRON_SECRET>` to
+scheduled (cron) requests when the project has an environment variable named
+`CRON_SECRET`. Without it, every cron hits our endpoints with no credentials
+and gets a 401 from the auth check. Nothing errors visibly, and Hobby keeps
+runtime logs for only an hour. Found 2026-12-01: the digest, review alerts and
+photo cleanup crons had never run.
+
+**Check:** the variable exists in Vercel (Production). Symptoms of it missing:
+no `review_alerts` row in `task_runs`, `profiles.digest_sent_through` never
+set. Changing env vars needs a redeploy before it takes effect.
+

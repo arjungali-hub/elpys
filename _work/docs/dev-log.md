@@ -7,6 +7,30 @@ lives in the Claude Project itself, not this repo, and is the narrative canonica
 doc) — this file is the raw log a Cowork session pulls from when refreshing that
 doc, not a replacement for it.
 
+## 2026-12-01 — Scheduled jobs had never run: CRON_SECRET was missing
+
+Krish got no digest on Monday although four new listings matched him (Eastside
+Audubon, Mountains to Sound, Green Kirkland, Sophia Way Shelter Assistant).
+His `digest_sent_through` was still empty, which a finished run always sets,
+and `task_runs` has never had a `review_alerts` row.
+
+**Cause:** the Vercel project had no `CRON_SECRET` environment variable.
+Vercel only sends `Authorization: Bearer <CRON_SECRET>` on cron invocations
+when that variable exists, so every scheduled call reached api/send-digest.js,
+api/review-alerts.js and api/cleanup-photos.js with no credentials, fell
+through to `checkAdminPassword`, and got a 401. Silent: nothing threw, and
+Hobby keeps runtime logs for an hour. This has been true since the crons were
+added, not something the Resend switch or the seven-day rotation caused.
+
+**Fix (with Krish's go-ahead):** created `CRON_SECRET` (random 32 bytes,
+type sensitive, Production only, since crons only run on production) via the
+Vercel API, and redeployed with this commit so it takes effect. No code change.
+
+Krish's missed digest: his profile was moved to digest day 2 (Tuesday UTC,
+i.e. the 08:00 UTC run = midnight Pacific Monday night) with
+`digest_sent_through = 2026-11-23 08:00 UTC`, so the next run sends the
+Nov 23–30 listings plus anything newer, and doubles as the end-to-end test.
+
 ## 2026-11-30 — The Elpys logo on every email
 
 Krish asked for the real logo on the emails, all of them. Email apps (Gmail
