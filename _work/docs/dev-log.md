@@ -7,6 +7,34 @@ lives in the Claude Project itself, not this repo, and is the narrative canonica
 doc) — this file is the raw log a Cowork session pulls from when refreshing that
 doc, not a replacement for it.
 
+## 2026-12-06 — Leftover to-dos: Supabase emails checked, Sophia Way Shelter Assistant unpublished
+
+No code change; this records dashboard and data changes made from a project
+thread (Claude in Chrome on Krish's signed-in Supabase dashboard, and the
+Supabase MCP).
+
+- **Redirect URLs:** already allowed `https://www.elpysvolunteering.com/**`
+  (Krish had added it). Site URL is `https://www.elpysvolunteering.com`. No
+  change. The list still also has `https://elpys.vercel.app/account.html`
+  (dead: that host 301s to the new domain) and `https://*.vercel.app/**`
+  (lets any Vercel-hosted site, not just Elpys, receive sign-in links). Both
+  raised with Krish rather than removed.
+- **Email templates:** the Confirm sign up and Reset password bodies in
+  Supabase already match `supabase/email-templates/*.html` exactly (SHA-256
+  of the editor contents equals the files minus their final newline). The
+  subjects were still Supabase's defaults; set them to "Confirm your Elpys
+  account" and "Reset your Elpys password" as the README specifies, and
+  re-read both after a reload.
+- **Row 142 (Shelter Assistant – The Sophia Way):** status published ->
+  pending, applying Krish's 2026-12-01 decision on data review flag 17
+  ("I will unpublish it. The food worker card makes this too restrictive.").
+  Re-read sophiaway.org/volunteer the same day: still "Volunteers must
+  identify as women, and be at least 18 years old. Ages 13-17 can volunteer
+  if accompanied by a parent/guardian." and "A current food worker card is
+  required." The parent rule also fails criterion 1, so don't relist unless
+  Sophia Way changes it. Flag 17 resolved. /shelter-assistant-the-sophia-way
+  now shows the 404 page.
+
 ## 2026-12-01 — Scheduled jobs had never run: CRON_SECRET was missing
 
 Krish got no digest on Monday although four new listings matched him (Eastside
