@@ -7,6 +7,21 @@ lives in the Claude Project itself, not this repo, and is the narrative canonica
 doc) — this file is the raw log a Cowork session pulls from when refreshing that
 doc, not a replacement for it.
 
+## 2026-12-06 — Supabase Redirect URLs trimmed to the live site only
+
+Krish chose to remove the two old entries flagged earlier today. Removed in
+the Supabase dashboard (Authentication → URL Configuration) via Claude in
+Chrome: `https://elpys.vercel.app/account.html` (dead; that host 301s to the
+new domain) and `https://*.vercel.app/**` (let any Vercel-hosted site be a
+redirect target, so someone could request a reset email for a real user with
+redirect_to pointed at their own vercel.app site and catch the token). The
+list, re-read after a reload, is now only `https://www.elpysvolunteering.com/**`;
+Site URL is unchanged (`https://www.elpysvolunteering.com`). That still covers
+everything the site sends: the only explicit redirect is login.html's reset
+(`location.origin + '/account?reset=1'`, and the apex redirects to www), and
+sign-up confirmation has no redirectTo, so it uses the Site URL. Trade-off:
+sign-in links no longer work on Vercel preview deployments.
+
 ## 2026-12-06 — Leftover to-dos: Supabase emails checked, Sophia Way Shelter Assistant unpublished
 
 No code change; this records dashboard and data changes made from a project
