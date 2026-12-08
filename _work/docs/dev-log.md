@@ -95,6 +95,22 @@ resized photo used and original not downloaded, fallback to original when the
 resizer fails. Preview: unknown slug still 404s, CSP unchanged. test/ suite:
 11 files, all pass.
 
+**Live check after merge** (real Chrome at 1280 wide, www.elpysvolunteering.com):
+CLS 0.000 on /sophia-way and /hopelink; /wta 0.0003 (wordmark font swap) and
+/green-kirkland 0.001. That last one was the header and banner sliding 8–15px
+sideways when the scrollbar appeared, because the browser can paint the header
+before the rest of the page is parsed. Fixed in a follow-up commit by reserving
+the scrollbar's space from the start (`html.listing-page { scrollbar-gutter:
+stable }`); on the preview it measured 0.000, and every element sits at exactly
+the same position as on the live site (checked in real Chrome; headless
+Playwright hides scrollbars, so its full-page screenshots show the reserved
+strip as an 8px offset, which real browsers don't). Load times live: repeat
+visits show the cover by 0.5–0.6 s; first visits had the listing data back by
+0.4–0.5 s and the cover photo downloaded by 0.43 s (Hopelink, already resized)
+and 2.3 s (WTA, the resizer's first-ever request for that photo; cached for
+everyone after). Claude in Chrome's own LCP figure for a freshly opened tab
+is not reliable (see gotchas.md), so these are download-finished times.
+
 ## 2026-12-06 — Supabase Redirect URLs trimmed to the live site only
 
 Krish chose to remove the two old entries flagged earlier today. Removed in
