@@ -444,7 +444,10 @@
     const orgContactHtml = contactLines.length
       ? '<div style="margin-top:2rem;padding-top:1.5rem;border-top:1px solid #E5E7EB;">' +
           '<p style="font-size:0.75rem;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:var(--subtle);margin-bottom:0.6rem;">Contact</p>' +
-          '<div style="display:flex;flex-direction:column;gap:0.35rem;font-size:0.9375rem;">' +
+          // overflow-wrap: a long website address with no natural break
+          // points (Green Kirkland's) ran 29px past the edge of a 375px
+          // phone screen and made the whole page scroll sideways.
+          '<div style="display:flex;flex-direction:column;gap:0.35rem;font-size:0.9375rem;overflow-wrap:anywhere;">' +
             contactLines.join('') +
           '</div>' +
         '</div>'
