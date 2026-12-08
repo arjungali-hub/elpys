@@ -38,9 +38,13 @@
     });
   }
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', init);
-  } else {
+  // A page that includes this script straight after its <header> (the
+  // listing page does) gets the banner before its first paint, so nothing
+  // below it moves. Pages that include it at the end of <body> behave as
+  // before. Only when the header has not been parsed yet does it wait.
+  if (document.querySelector('header') || document.readyState !== 'loading') {
     init();
+  } else {
+    document.addEventListener('DOMContentLoaded', init);
   }
 })();

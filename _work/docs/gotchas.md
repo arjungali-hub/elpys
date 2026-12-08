@@ -45,3 +45,14 @@ photo cleanup crons had never run.
 no `review_alerts` row in `task_runs`, `profiles.digest_sent_through` never
 set. Changing env vars needs a redeploy before it takes effect.
 
+
+## Measuring page speed: the Claude in Chrome tab's LCP can't be trusted, and the cloud sandbox can't reach the site
+
+**What happens:** a page loaded with Claude in Chrome is often not painted
+until the next screenshot or script call, so its "largest contentful paint"
+reads 5+ seconds even when the photo finished downloading in under 2. Use
+resource timings (when the photo arrived) or Playwright for LCP; CLS readings
+from the tab were consistent with Playwright. Separately, Claude Code cloud
+sessions can't reach www.elpysvolunteering.com, Supabase, unpkg or jsDelivr
+(proxy 403), so Playwright there has to run against a local copy with those
+responses mocked. Found 2026-12-08.
