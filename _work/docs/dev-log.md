@@ -7,6 +7,94 @@ lives in the Claude Project itself, not this repo, and is the narrative canonica
 doc) — this file is the raw log a Cowork session pulls from when refreshing that
 doc, not a replacement for it.
 
+## 2026-12-08 — Listing pages stop jumping while they load, and the cover photo loads sooner
+
+Branch `fix/listing-pages-stop-jumping-on-load`. Prompted by the Dec 2026
+analytics review: on listing pages (/sophia-way, /hopelink, ...) only 37% of
+real visitors' layout-shift readings were "good" (Nov 7–Dec 7), and load speed
+fell from 100% to 65% good. The homepage was fine.
+
+**What was causing the jumping (measured, not guessed).** Playwright at 1280
+and 375 wide with a layout-shift observer, on the four test pages:
+1. *The footer jumped down.* While the listing loaded, the page showed a short
+   placeholder with the footer sitting right under it, in view. When the
+   listing arrived the footer was shoved off the bottom of the screen. This
+   was most of it: 0.17 of the 0.19 score on a laptop, 0.26 of 0.32 on a phone.
+2. *The notice banner pushed everything down.* "Elpys is new and still
+   growing..." was added by a script at the very end of the page, after the
+   page had already appeared, moving it down 36px (57px on phones): 0.02 / 0.06.
+   This happens on the first page of every visit.
+3. (Not a cause.) The 16:9 cover box, the map, gallery thumbnails and photo
+   credit were already reserved or arrive together with the listing, and the
+   wordmark font swap moves nothing measurable (0.000).
+
+**What was making it slow.** PostHog's web-vitals detail says every slow
+listing reading was the cover photo, and the time went on two things: the
+photo could not *start* downloading until every script had loaded, the whole
+listing list had come back from Supabase and the page had been built (0.8 to
+3.4 s of waiting), and then the photos themselves are big. The stored
+originals are up to 1.76 MB (EarthCorps; King County Parks 1.1 MB, Mercer
+Island 1.0 MB, WTA 0.9 MB) for a box at most 1016px wide, and all but the
+newest are stored with `Cache-Control: no-cache`. **Nothing changed in the code
+or the photos in mid-November.** Before Nov 7 only 1 of 14 listing readings
+had the cover photo as its largest element; after, 17 of 50 did, so the
+earlier "100% good" mostly never measured the photo. The domain move adds no
+extra hop for visitors on www.
+
+**What changed** (all in `opportunities-detail.html` unless noted):
+- The loading placeholder is now plain HTML in the page, built from the real
+  layout's own boxes (16:9 cover, two columns, 160px map) and at least a
+  screen tall (`.skel-listing`, styles.css), so the footer starts below the
+  fold and nothing moves when the listing replaces it. `Loading.detail()` is
+  no longer used here (admin-review still uses it, unchanged).
+- `beta-banner.js` is included right after `</header>` here, and now builds
+  the banner immediately when the header already exists instead of waiting
+  for DOMContentLoaded (other pages include it at the end, so they behave as
+  before).
+- `supabase-client.js` moved into `<head>` and the listing request starts
+  there; as soon as it returns, the cover photo is preloaded with high
+  priority. Two `preconnect`s to Supabase (fetch and image use separate
+  connections). The render code reuses the same request (cached promise).
+  Slug parsing is now one function, `listingSlugFromUrl()`.
+- Cover and gallery photos are served through Vercel's image resizer
+  (`/_vercel/image`, new `images` block in vercel.json: widths 640/1080/1600/
+  2048, quality 75, AVIF/WebP, 31-day cache, Supabase bucket only) with a
+  srcset sized to the screen. Every resized `<img>` falls back to the
+  original on error (`photoFallback`), so a Hobby usage cap (5K transforms a
+  month; we use well under 100) or a local server without the resizer only
+  costs speed. The lightbox still shows the originals. EarthCorps' cover went
+  from 1.76 MB to 150 kB, Hopelink's from 276 kB to 70 kB, Sophia Way's from
+  69 kB to 17 kB.
+- Unrelated bug found while testing: on a 375px phone the Green Kirkland page
+  scrolled sideways, because its long website address could not wrap (page
+  was 404px wide). The contact block now wraps long addresses.
+
+**Numbers** (CLS = layout shift score, 0.1 or less is good; LCP = time until
+the main photo or text shows).
+
+| Page | CLS 1280 before → after | CLS 375 before → after |
+| --- | --- | --- |
+| /sophia-way | 0.187 → 0.000 | 0.322 → 0.000 |
+| /green-kirkland-... | 0.195 → 0.000 | 0.322 → 0.000 |
+| /hopelink | 0.195 → 0.000 | 0.322 → 0.000 |
+| /earthcorps (+4 test gallery photos) | 0.195 → 0.000 | 0.322 → 0.000 |
+
+Measured in Playwright against a local copy with Supabase's responses mocked
+from the real rows (the cloud sandbox cannot reach Supabase or the live site),
+on a 20 Mbps / 40 ms connection. LCP there: 1.6–2.0 s → 1.1–1.6 s with cover
+photos, ~0.7 s without. On the Vercel preview in real Chrome: CLS 0.000–0.001
+on all four pages; listing data back by ~0.6–0.8 s, cover photo fully
+downloaded by 1.8 s (Hopelink) and 2.4 s (EarthCorps) even on the resizer's
+first-ever request for that photo; repeat visits 0.85 s. After load, the
+pages are pixel-identical to before (screenshot diff, 8 page/width pairs).
+Behaviour checks (38, all pass): lightbox open/step/keys/close, gallery thumb
+opens the right photo, photo credit, no-cover category icon, title/
+description/canonical/og:url, "not found" + noindex, "no opportunity
+specified", database failure keeps it indexable, banner dismiss persists,
+resized photo used and original not downloaded, fallback to original when the
+resizer fails. Preview: unknown slug still 404s, CSP unchanged. test/ suite:
+11 files, all pass.
+
 ## 2026-12-06 — Supabase Redirect URLs trimmed to the live site only
 
 Krish chose to remove the two old entries flagged earlier today. Removed in
