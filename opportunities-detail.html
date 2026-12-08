@@ -32,7 +32,96 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+  <!-- Two connections to Supabase, opened while the page is still parsing:
+       the listing request is a CORS fetch and the cover photo is a plain
+       <img>, and browsers keep those in separate connection pools, so one
+       preconnect only warms one of them. -->
+  <link rel="preconnect" href="https://ukrykzmehvghedrvmkjj.supabase.co" crossorigin>
+  <link rel="preconnect" href="https://ukrykzmehvghedrvmkjj.supabase.co">
   <script src="analytics.js"></script>
+  <!-- Loaded here rather than at the end of <body> so the listing request
+       starts while the page is still parsing, instead of after Leaflet has
+       downloaded from unpkg. It has no dependencies at load time (Leaflet is
+       only touched inside makeMarkerIcon, called later). -->
+  <script src="supabase-client.js"></script>
+  <script>
+    // Which listing this URL is for. vercel.json rewrites "/<slug>" to this
+    // file with ?slug= on the DESTINATION — a server-side rewrite, so the
+    // browser never sees that query string, only the "/<slug>" it navigated
+    // to. "/opportunities-detail" itself has no listing of its own. ?slug= is
+    // still read as a fallback for the pre-migration query-string form.
+    function listingSlugFromUrl() {
+      var path = window.location.pathname.replace(/^\/+/, '');
+      if (path && path !== 'opportunities-detail' && path !== 'opportunities-detail.html') {
+        try { return decodeURIComponent(path); } catch (e) { return null; }
+      }
+      return new URLSearchParams(window.location.search).get('slug');
+    }
+
+    // Cover and gallery photos are served through Vercel's image resizer
+    // (/_vercel/image, configured under "images" in vercel.json) instead of
+    // straight from Supabase. The stored originals are whatever was uploaded,
+    // up to 2000px and 1.7 MB (EarthCorps), for a box that is never wider than
+    // 1016px; the resizer sends a copy sized to the screen, as WebP/AVIF where
+    // the browser takes it, from Vercel's CDN on this site's own connection.
+    // Every <img> using these keeps the original URL in data-original and
+    // falls back to it on error (see photoFallback below), so a resizer
+    // failure, a Hobby-plan usage cap (402) or a local server without
+    // /_vercel/image only costs speed, never the photo.
+    //
+    // The widths and quality here must be listed in vercel.json's
+    // images.sizes and images.qualities, or the resizer refuses the request.
+    var PHOTO_WIDTHS = [640, 1080, 1600, 2048];
+    var PHOTO_QUALITY = 75;
+    // .detail-cover is the full width of .wrap: 1016px at most, otherwise the
+    // viewport less the side padding (1.5rem, or 1rem on small phones).
+    var COVER_SIZES = '(min-width: 1080px) 1016px, calc(100vw - 2rem)';
+    function resizedPhotoUrl(url, width) {
+      return '/_vercel/image?url=' + encodeURIComponent(url) + '&w=' + width + '&q=' + PHOTO_QUALITY;
+    }
+    function coverSrcset(url) {
+      return PHOTO_WIDTHS.map(function (w) { return resizedPhotoUrl(url, w) + ' ' + w + 'w'; }).join(', ');
+    }
+    // onerror handler for resized photos: swap to the original once. Clearing
+    // srcset first matters, or the browser keeps choosing from it.
+    function photoFallback(img) {
+      var original = img.getAttribute('data-original');
+      if (!original || img.getAttribute('data-fell-back')) return;
+      img.setAttribute('data-fell-back', '1');
+      img.removeAttribute('srcset');
+      img.removeAttribute('sizes');
+      img.src = original;
+    }
+
+    // Start loading the listing now, and the moment it arrives, start the
+    // cover photo too. The cover is the largest thing on the page (what
+    // Google's "Largest Contentful Paint" times), and until Dec 2026 its
+    // download could not begin until every script at the end of <body> had
+    // loaded, the listing request had finished, and the page had been built:
+    // real visitors' web-vitals put that wait at 0.8–3.4 s before the photo
+    // even started. fetchOpportunities() caches its promise, so the render
+    // code below reuses this same request rather than making a second one,
+    // and the <img> it builds reuses this preloaded photo. A failure here is
+    // ignored: the render code awaits the same call and has its own retry.
+    (function () {
+      var slug = listingSlugFromUrl();
+      if (!slug) return;
+      fetchOpportunities().then(function (all) {
+        var opp = all.find(function (o) { return o.slug === slug; });
+        if (!opp || !opp._coverImageUrl) return;
+        var link = document.createElement('link');
+        link.rel = 'preload';
+        link.as = 'image';
+        // Same srcset/sizes as the cover <img>, so the browser picks the same
+        // file for both and the <img> finds it already downloaded.
+        link.href = resizedPhotoUrl(opp._coverImageUrl, 1080);
+        link.setAttribute('imagesrcset', coverSrcset(opp._coverImageUrl));
+        link.setAttribute('imagesizes', COVER_SIZES);
+        link.setAttribute('fetchpriority', 'high');
+        document.head.appendChild(link);
+      }).catch(function () { /* handled by the render code's retry */ });
+    }());
+  </script>
 </head>
 <body>
 
@@ -49,16 +138,51 @@
     </div>
   </div>
 </header>
+<!-- Right after the header, not at the end of <body>: the notice banner has to
+     be in place before the first paint. Injected later, it pushed the whole
+     page down by its own height (36px on desktop, ~57px on phones) while
+     people were already looking at it, a layout shift on every first visit. -->
+<script src="beta-banner.js"></script>
 
 <main id="main-content">
 
 <div class="wrap">
   <section class="detail-section" id="detail-section">
     <a href="/" class="back-link">← Back to all opportunities</a>
-    <!-- Replaced on load: a skeleton of the detail layout while the row
-         fetches, or setPlaceholder() turns it into a bordered message
-         box for the not-found / could-not-load cases. -->
-    <div id="loading-msg" class="skel-detail skel-wave" aria-busy="true" style="margin-top:1rem;"></div>
+    <!-- Replaced on load by the listing, or setPlaceholder() turns it into a
+         bordered message box for the not-found / could-not-load cases.
+
+         Written out here, in the HTML, rather than built by a script: the
+         first paint must already have the page's final shape. It uses the
+         real layout's own boxes (the 16:9 cover, the two columns, the 160px
+         map) so nothing moves when the listing replaces it, and it is at
+         least a screen tall (.skel-listing) so the footer starts below the
+         fold. The footer used to sit in view under a short skeleton and jump
+         down when the listing arrived, which was most of the layout shift
+         real visitors measured on these pages (Dec 2026). Every listing has
+         a cover box (a photo, or the category icon when there is none), so
+         reserving it is always right. -->
+    <div id="loading-msg" class="skel-listing skel-wave" aria-busy="true">
+      <span class="skel-sr" role="status">Loading opportunity</span>
+      <div class="detail-cover skel skel-cover"></div>
+      <div class="detail-layout">
+        <div class="detail-main skel-detail">
+          <div class="skel skel-line" style="width:26%"></div>
+          <div class="skel skel-h1" style="width:74%;animation-delay:.08s"></div>
+          <div class="skel skel-line" style="height:10px;width:42%;animation-delay:.16s"></div>
+          <div class="skel-rule" style="margin:6px 0"></div>
+          <div class="skel skel-line" style="width:100%;animation-delay:.24s"></div>
+          <div class="skel skel-line" style="width:96%;animation-delay:.24s"></div>
+          <div class="skel skel-line" style="width:88%;animation-delay:.32s"></div>
+          <div class="skel skel-line" style="width:54%;animation-delay:.32s"></div>
+        </div>
+        <div class="detail-right">
+          <div class="skel skel-map"></div>
+          <div class="skel skel-line" style="width:46%;margin-top:0.75rem;animation-delay:.16s"></div>
+          <div class="skel skel-box"></div>
+        </div>
+      </div>
+    </div>
   </section>
 </div>
 
@@ -89,8 +213,6 @@
 </footer>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-<script src="loading.js"></script>
-<script src="supabase-client.js"></script>
 <script src="mini-map.js"></script>
 <script>
   // Terminal states share the bordered .detail-placeholder box so they read
@@ -231,29 +353,9 @@
   // Clicking the dark backdrop (not the figure itself) closes, same as Escape.
   lightbox.addEventListener('click', (e) => { if (e.target === lightbox) closeLightbox(); });
 
-  // Skeleton first, so the page has its shape before the row arrives.
-  (function () {
-    var host = document.getElementById('loading-msg');
-    if (host && window.Loading) host.innerHTML = Loading.detail();
-  }());
-
   (async () => {
-    // vercel.json rewrites a bare "/<slug>" to this file with ?slug=<slug>
-    // appended to the DESTINATION — but a rewrite is server-side, so the
-    // browser's own address bar (and window.location) never sees that query
-    // string, only the "/<slug>" it actually navigated to. The slug has to
-    // come from the path instead. "/opportunities-detail" itself (reached
-    // directly, or as the fallback when a slug was present but resolved to
-    // nothing worth keeping in the URL) has no listing of its own — that is
-    // the one path this file's rewrite exclusion list keeps out of the slug
-    // rewrite, so it is the one case with no slug to read.
-    // ?slug= is still checked as a fallback: cheap, and it means a link still
-    // holding the pre-migration query-string form works even if it somehow
-    // reaches this file without first passing through the redirect above.
-    const path = window.location.pathname.replace(/^\/+/, '');
-    const slug = (path && path !== 'opportunities-detail' && path !== 'opportunities-detail.html')
-      ? decodeURIComponent(path)
-      : new URLSearchParams(window.location.search).get('slug');
+    // See listingSlugFromUrl() in <head>: the same slug the early fetch used.
+    const slug = listingSlugFromUrl();
     const section = document.getElementById('detail-section');
 
     if (!slug) {
@@ -374,7 +476,12 @@
 
     const coverHtml = opp._coverImageUrl
       ? '<div class="detail-cover"><button type="button" class="detail-cover-btn" id="detail-cover-btn">' +
-          '<img class="detail-cover-img" src="' + safeUrl(opp._coverImageUrl) + '" alt="' + esc(opp.name) + ' — cover photo" />' +
+          '<img class="detail-cover-img" fetchpriority="high"' +
+            ' src="' + esc(resizedPhotoUrl(opp._coverImageUrl, 1080)) + '"' +
+            ' srcset="' + esc(coverSrcset(opp._coverImageUrl)) + '"' +
+            ' sizes="' + COVER_SIZES + '"' +
+            ' data-original="' + safeUrl(opp._coverImageUrl) + '" onerror="photoFallback(this)"' +
+            ' alt="' + esc(opp.name) + ' — cover photo" />' +
         '</button></div>'
       : '<div class="detail-cover"><span class="detail-cover-fallback">' + categoryFallbackIconHtml(opp.tag) + '</span></div>';
 
@@ -382,7 +489,8 @@
       ? '<div class="detail-gallery" role="group" aria-label="More photos of ' + esc(opp.name) + '">' +
           galleryUrls.map((url, i) =>
             '<button type="button" class="gallery-thumb" data-photo-index="' + (opp._coverImageUrl ? i + 1 : i) + '">' +
-              '<img src="' + safeUrl(url) + '" alt="' + esc(opp.name) + ' — photo ' + (i + 1) + ' of ' + galleryUrls.length + '" loading="lazy" />' +
+              // 84px boxes (168px on a 2x screen): the smallest resized copy.
+              '<img src="' + esc(resizedPhotoUrl(url, 640)) + '" data-original="' + safeUrl(url) + '" onerror="photoFallback(this)" alt="' + esc(opp.name) + ' — photo ' + (i + 1) + ' of ' + galleryUrls.length + '" loading="lazy" />' +
             '</button>'
           ).join('') +
         '</div>'
@@ -477,7 +585,6 @@
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.112.3/dist/umd/supabase.js" integrity="sha384-qafw21c/iciq0VXsi9FzkfoQv5I/V0iqE4lSNcKXPnW9/UTJLnv5CcN4FHxVLnKg" crossorigin="anonymous"></script>
 <script src="supabase-auth.js"></script>
-<script src="beta-banner.js"></script>
 
 </body>
 </html>

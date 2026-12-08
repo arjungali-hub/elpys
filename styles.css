@@ -1619,6 +1619,19 @@ footer a {
 }
 .skel-detail { display: flex; flex-direction: column; gap: 13px }
 
+/* Listing page skeleton (opportunities-detail.html). Built from the real
+   layout's own boxes so the listing can replace it without moving anything:
+   .detail-cover keeps its 16:9 box, .detail-layout its two columns. At least
+   a screen tall so the footer starts below the fold instead of sitting in
+   view and jumping down when the listing arrives. */
+.skel-listing { min-height: 100vh; }
+.skel.skel-cover { border-radius: var(--radius-lg); }
+.skel-map { height: 160px; border-radius: var(--radius-lg); }
+.skel-box { height: 200px; margin-top: 1.25rem; border-radius: var(--radius); }
+/* On phones .detail-layout stacks, and align-items: flex-start would shrink an
+   empty column to zero width, taking the %-wide bars with it. */
+.skel-listing .detail-main { align-self: stretch; }
+
 /* Screen-reader announcement — pair with aria-busy on the container */
 .skel-sr {
   position: absolute; width: 1px; height: 1px;
