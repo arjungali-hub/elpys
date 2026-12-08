@@ -1625,6 +1625,12 @@ footer a {
    a screen tall so the footer starts below the fold instead of sitting in
    view and jumping down when the listing arrives. */
 .skel-listing { min-height: 100vh; }
+/* The listing page is always taller than the screen (the skeleton alone is),
+   so it always ends up with a scrollbar. Reserving its gutter from the first
+   frame stops the header sliding sideways when the scrollbar appears: the
+   browser can paint the header before the rest of the page has been parsed.
+   Measured live: a 0.001 shift of the header and banner at ~190ms. */
+html.listing-page { scrollbar-gutter: stable; }
 .skel.skel-cover { border-radius: var(--radius-lg); }
 .skel-map { height: 160px; border-radius: var(--radius-lg); }
 .skel-box { height: 200px; margin-top: 1.25rem; border-radius: var(--radius); }
