@@ -7,6 +7,59 @@ lives in the Claude Project itself, not this repo, and is the narrative canonica
 doc) — this file is the raw log a Cowork session pulls from when refreshing that
 doc, not a replacement for it.
 
+## 2026-12-14 — Unpublish now means unpublished; retention counts from the last status change; status CHECK
+
+Krish's decisions on the Unpublished-section follow-ups (same day).
+
+**Unpublish button** (`api/admin.js` action `unpublish`, admin-review.html):
+was `status: 'pending', published_at: null`, which dropped a taken-down
+listing back into the approval queue. Now: only a published row (409
+otherwise, PATCH guarded on `status=eq.published`), sets `status:
+'unpublished'` plus one admin_notes line "YYYY-MM-DD: unpublished from the
+admin" (Pacific date), published_at kept (approve stamps a fresh one on
+re-approval anyway, so the digest still sees it as new). Dialog now says it
+moves to the Unpublished section and not the queue; afterwards the page goes to
+/admin-approve#unpublished-section. Never sets 'published'.
+
+**Database** (`supabase/migrations/20261214000000_status_changed_at_and_status_check.sql`,
+applied by Claude through the Supabase connector with Krish's yes, comment
+lines stripped from the sent copy because of the semicolon gotcha):
+- `status_changed_at timestamptz`, default now(), backfilled to created_at
+  for all 31 existing rows (so retention is unchanged for them), stamped by a
+  new BEFORE INSERT OR UPDATE trigger `opportunities_stamp_status_change`
+  whenever `status` changes. Not readable by anon (no SELECT grant).
+- `enforce_retention()`: pending rows now expire 12 months after
+  `coalesce(status_changed_at, created_at)`, so a listing that goes back to
+  pending (e.g. 91 and 100, created 2026-07-07) gets a fresh 12 months instead
+  of being deleted at the next 1st of the month. Rejected and Feedback rules
+  unchanged; same SECURITY DEFINER and search_path.
+- CHECK `opportunities_status_check`: status in (pending, published,
+  rejected, unpublished). All rows already complied.
+
+Verified after applying: 0 rows not backfilled; statuses still pending=4,
+published=14, rejected=8, unpublished=5; CHECK, trigger and the new retention
+text present. In a transaction forced to roll back, a throwaway copy of row
+144 (id 999999, created 2025-01-01): a notes-only edit kept its old
+status_changed_at, a change to pending re-stamped it to today, retention would
+not delete it, and status 'bogus' was refused by the CHECK. The throwaway row
+does not exist afterwards.
+
+**admin-approve.html:** the Unpublished card's date now uses
+status_changed_at when it's a real change (later than created_at), shown as
+the Pacific date, else the latest admin_notes line as before.
+
+Tests: 3 more in test/move-to-pending.test.js (unpublish → unpublished with
+note and published_at kept; refused unless published; unpublish then
+move-to-pending never writes 'published'). Suite 72/72. Chromium with a mocked
+API: the new dialog text, the post, the redirect to the section, and both date
+sources.
+
+**Still open:** the live "Move to pending" test (in Krish's handoff prompt
+for the local session). Privacy policy section 7 says published listings are
+kept "as long as the listing is on the site" and declined submissions are
+deleted within 12 months; it doesn't mention unpublished listings, which are
+kept indefinitely. Raised with Krish, not changed.
+
 ## 2026-12-14 — Admin: a separate "Unpublished" section
 
 Krish's request: listings he takes down by hand (status `unpublished`) need

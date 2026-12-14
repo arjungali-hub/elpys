@@ -420,12 +420,45 @@ module.exports = async function handler(req, res) {
       return res.status(200).json({ ok: true, id: changed[0].id, status: changed[0].status });
     }
 
+    // Take a live listing down: published -> unpublished (Krish, 2026-12-14).
+    // It used to set 'pending' and clear published_at, which dropped it back
+    // into the approval queue. Now it lands in the Unpublished section on
+    // /admin-approve, and only "Move to pending" takes it back to the queue.
+    // published_at is kept: approve stamps a fresh one on re-approval anyway,
+    // so the digest still sees a re-approved listing as new. Guarded on
+    // status=published like move-to-pending, and adds a dated admin_notes
+    // line (which is also where the Unpublished section reads the date).
     if (action === 'unpublish') {
-      // Clearing published_at means a later re-approval stamps a fresh one
-      // rather than keeping a stale date the digest would skip over.
-      const out = await patchRow({ status: 'pending', published_at: null });
-      if (!out.ok) return res.status(out.status).json(out.payload);
-      return res.status(200).json({ ok: true });
+      const row = await fetchRow();
+      if (!row) return res.status(404).json({ error: 'No opportunity matched id ' + id + '.' });
+      if (row.status !== 'published') {
+        return res.status(409).json({
+          error: 'Only a published listing can be unpublished. This one is "' + row.status + '".',
+        });
+      }
+      const line = pacificDateIso() + ': unpublished from the admin';
+      const notes = row.admin_notes && String(row.admin_notes).trim()
+        ? String(row.admin_notes).replace(/\s+$/, '') + ' || ' + line
+        : line;
+      const r = await fetch(
+        SUPABASE_URL + 'Opportunities?id=eq.' + encodeURIComponent(id) + '&status=eq.published',
+        {
+          method: 'PATCH',
+          headers: supabaseHeaders({ 'Content-Type': 'application/json', Prefer: 'return=representation' }),
+          body: JSON.stringify({ status: 'unpublished', admin_notes: notes }),
+        }
+      );
+      const text = await r.text().catch(() => '');
+      let changed = null;
+      try { changed = JSON.parse(text); } catch (_) { /* leave null */ }
+      if (!r.ok) {
+        console.error('unpublish PATCH failed:', r.status, text.slice(0, 500));
+        return res.status(r.status).json({ error: 'Save failed.', message: (changed && changed.message) || null });
+      }
+      if (!Array.isArray(changed) || changed.length !== 1) {
+        return res.status(409).json({ error: 'Nothing was changed: the listing is no longer published. Reload the page.' });
+      }
+      return res.status(200).json({ ok: true, id: changed[0].id, status: changed[0].status });
     }
 
     // Soft delete: a rejected submission is exactly the record of an org that

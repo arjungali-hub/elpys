@@ -143,3 +143,38 @@ test('GET returns pending and unpublished as separate lists', async () => {
   assert.deepStrictEqual(r.body.published.map(x => x.id), [150]);
   assert.deepStrictEqual(r.body.rejected.map(x => x.id), [160]);
 });
+
+// The Unpublish button (action 'unpublish') now takes a published listing to
+// 'unpublished' instead of 'pending', keeping published_at.
+const unpublish = (id, extra) => call({ body: Object.assign({ action: 'unpublish', id }, extra || {}) });
+
+test('unpublish: published -> unpublished, published_at kept, one dated note line', async () => {
+  fresh();
+  rows[150].published_at = '2026-11-25T04:08:12Z';
+  const r = await unpublish(150);
+  assert.strictEqual(r.status, 200);
+  assert.strictEqual(writes.length, 1);
+  assert.match(writes[0].url, /id=eq\.150&status=eq\.published$/);
+  assert.deepStrictEqual(Object.keys(writes[0].body).sort(), ['admin_notes', 'status']);
+  assert.strictEqual(rows[150].status, 'unpublished');
+  assert.strictEqual(rows[150].published_at, '2026-11-25T04:08:12Z');
+  assert.strictEqual(rows[150].admin_notes, 'n || ' + pacificToday() + ': unpublished from the admin');
+});
+
+test('unpublish refuses anything that is not published, with no write', async () => {
+  for (const id of [91, 145, 160]) {
+    fresh();
+    const r = await unpublish(id);
+    assert.strictEqual(r.status, 409, 'id ' + id);
+    assert.strictEqual(writes.length, 0);
+  }
+});
+
+test('unpublish then move-to-pending round trip never touches published', async () => {
+  fresh();
+  await unpublish(150);
+  await move(150);
+  assert.strictEqual(rows[150].status, 'pending');
+  assert.ok(writes.every(w => w.body.status !== 'published'));
+  assert.match(rows[150].admin_notes, /unpublished from the admin \|\| .*: moved from unpublished back to pending from the admin$/);
+});

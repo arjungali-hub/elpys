@@ -838,8 +838,8 @@
   }
 
   function handleUnpublish(row) {
-    confirmAction('Move "' + row.name + '" back to pending?',
-      'It will be hidden from the public site immediately, and will reappear in Pending submissions.',
+    confirmAction('Unpublish "' + row.name + '"?',
+      'It will be hidden from the public site immediately and moved to the Unpublished section on the review page. It won\'t go into the approval queue unless you move it there.',
       'Unpublish', function () { doUnpublish(row); }, false);
   }
 
@@ -848,9 +848,12 @@
     setPublishedBtns(id, true); setCardMsg2(id, 'Unpublishing…', '#6B7280');
     try {
       const res = await postAction({ action: 'unpublish', id });
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      setCardMsg2(id, '✓ Unpublished. Taking you back…', '#111827');
-      setTimeout(function () { location.href = '/admin-approve'; }, 800);
+      if (!res.ok) {
+        const e = await res.json().catch(() => ({}));
+        throw new Error(e.error || ('HTTP ' + res.status));
+      }
+      setCardMsg2(id, '✓ Unpublished. Taking you to the Unpublished section…', '#111827');
+      setTimeout(function () { location.href = '/admin-approve#unpublished-section'; }, 800);
     } catch (err) { setCardMsg2(id, 'Error: ' + err.message, '#111827'); setPublishedBtns(id, false); }
   }
 
