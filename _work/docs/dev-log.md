@@ -7,6 +7,70 @@ lives in the Claude Project itself, not this repo, and is the narrative canonica
 doc) — this file is the raw log a Cowork session pulls from when refreshing that
 doc, not a replacement for it.
 
+## 2026-12-14 — Admin: a separate "Unpublished" section
+
+Krish's request: listings he takes down by hand (status `unpublished`) need
+their own place in the admin, separate from the pending queue (new listings
+waiting for approval) and from Rejected (left exactly as it was).
+
+**Read first (live DB, read-only):** 14 published, 4 pending (145, 146, 148,
+149), 5 unpublished (91, 100, 142, 144, 147), 8 rejected. No CHECK on
+`status`; the only RLS policy lets anon read `status = 'published'`;
+enforce_retention deletes pending rows older than 12 months by created_at
+(and old rejected rows), not unpublished ones.
+
+**Existing behaviour found and NOT changed (needs Krish's decision):** the
+Unpublish button on a published listing (`api/admin.js` action `unpublish`,
+admin-review.html) sets `status: 'pending'` and clears `published_at`, so a
+listing taken down from the admin goes straight back into the pending queue.
+The 5 current unpublished rows were set by SQL on 2026-12-12, not by this
+button.
+
+**What changed**
+- `api/admin.js` GET also returns `unpublished` (full rows, `status=eq.
+  unpublished`, by name; `null` if that query fails, so the page can say so).
+  The `pending` list is unchanged (`status=eq.pending` only).
+- New POST action `move-to-pending`: reads the row, refuses (409, no write)
+  unless it is `unpublished`, then PATCHes with `id=eq.X&status=eq.unpublished`
+  (atomic: if the status changed in between, nothing is written) setting only
+  `status: 'pending'` plus one appended admin_notes line
+  "YYYY-MM-DD: moved from unpublished back to pending from the admin" (Pacific
+  date, joined with " || " like the existing notes). The value is fixed in
+  code, so it can never set `published`; anything else in the request is
+  ignored. published_at untouched. Same admin-password check as every other
+  /api/admin call (401 signed out). No new api/ file.
+- `admin-approve.html` (/admin-approve): "Unpublished (N)" section under
+  Pending, above Rejected, with its own heading, a short explanation and
+  dashed-edge cards: name, organization, "Unpublished <date>" (latest
+  admin_notes line mentioning unpublish), the last note, View / Edit links
+  (/admin-review?id=X, &edit=1), and "Move to pending" behind a confirm
+  dialog. No Approve or Publish button. Empty state "No unpublished
+  listings."; on phones the button goes full width.
+- `admin-review.html`: opens unpublished listings too (subtitle "An
+  unpublished listing…", back link to the section, a dashed banner), with
+  only Edit and "Move to pending". `&edit=1` opens the edit form.
+
+**Public paths (step 4), all already `status=eq.published`, nothing to fix:**
+supabase-client.js (homepage, map, listing pages and their title/
+description/canonical, mini-map, interest list), middleware.js slug list (404s),
+api/sitemap.js, api/send-digest.js; plus the anon RLS policy. Site search is
+only on the parked feature/search-bar branch. Noted, not changed: /submit's
+duplicate-name check says "already listed on the site" for an unpublished or
+rejected name too (it reveals only that the name exists).
+
+**Tests:** new test/move-to-pending.test.js (8): unpublished→pending with the
+note line and only status + admin_notes written; no-notes row; pending,
+published and rejected refused with no write; a `status: 'published'` in the
+request ignored; missing/unknown id; row changed in between → 409, nothing
+written; signed out → 401 with nothing read; GET lists pending and
+unpublished separately. Full suite 69/69. UI checked in Chromium with the real
+rows (copied read-only from the DB) behind a mocked /api/admin: Pending shows
+exactly 145, 146, 148, 149; Unpublished (5) exactly 91, 100, 142, 144, 147;
+dialog Cancel posts nothing, confirm posts one move-to-pending; admin-review
+for 91 has only Edit / Move to pending and opens the form with &edit=1;
+pending 145 still has Approve; 1280 and 390 wide, no overflow. No real
+listing's status was changed.
+
 ## 2026-12-08 — Listing pages stop jumping while they load, and the cover photo loads sooner
 
 Branch `fix/listing-pages-stop-jumping-on-load`. Prompted by the Dec 2026

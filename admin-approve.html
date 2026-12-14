@@ -112,6 +112,27 @@
     #delete-past-btn { margin-bottom: 1rem; background: #991B1B; border-color: #991B1B; }
     #delete-past-btn:disabled { opacity: 0.6; cursor: default; }
     #delete-past-msg { font-size: 0.8125rem; color: var(--text-muted); font-weight: 600; margin-left: 0.75rem; }
+
+    /* Unpublished (Approve page): listings taken down by hand. Its own
+       section under Pending, never part of the queue: a dashed card edge and
+       its own heading keep the two from reading as one list. */
+    #unpublished-section { margin-top: 3rem; }
+    .unpub-card { background: var(--bg-primary); border: 1px dashed var(--border-strong); border-radius: var(--radius-lg);
+                  padding: 1rem 1.25rem; margin-bottom: 0.6rem; max-width: 860px; }
+    .unpub-name { display: block; font-size: 1rem; font-weight: 600; letter-spacing: -0.01em; color: var(--text-main); margin-bottom: 0.2rem; overflow-wrap: anywhere; }
+    .unpub-meta { display: block; font-size: 0.8125rem; color: var(--muted); margin-bottom: 0.5rem; overflow-wrap: anywhere; }
+    .unpub-note { font-size: 0.8125rem; color: var(--text-main); line-height: 1.5; margin: 0 0 0.75rem;
+                  padding: 0.5rem 0.75rem; background: var(--bg-surface); border-radius: var(--radius); overflow-wrap: anywhere; }
+    .unpub-note-label { font-weight: 600; color: var(--muted); }
+    .unpub-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; }
+    .unpub-actions a { font-size: 0.875rem; color: var(--text-main); text-decoration: underline; }
+    .unpub-actions button { font-family: inherit; font-size: 0.875rem; font-weight: 600; color: var(--text-main);
+                  background: var(--bg-primary); border: 1px solid var(--text-main); border-radius: var(--radius);
+                  padding: 0.45rem 0.9rem; cursor: pointer; margin-left: auto; }
+    .unpub-actions button:hover { background: var(--text-main); color: #fff; }
+    .unpub-actions button:disabled { opacity: 0.4; cursor: not-allowed; }
+    .unpub-msg { flex-basis: 100%; font-size: 0.8125rem; color: var(--text-muted); font-weight: 600; }
+    @media (max-width: 480px) { .unpub-actions button { margin-left: 0; width: 100%; } }
   </style>
 </head>
 <body>
@@ -134,6 +155,14 @@
     <span class="count-badge" id="count-badge"></span>
   </div>
   <div id="submissions-list"></div>
+
+  <div id="unpublished-section" class="sub-section">
+    <div class="section-header">
+      <h2 id="unpublished-heading">Unpublished</h2>
+    </div>
+    <p class="section-note">Listings you took down. They're hidden from the public site and aren't waiting for approval, so they're not in the queue above. "Move to pending" puts one back in the queue, where you approve it as usual.</p>
+    <div id="unpublished-list"></div>
+  </div>
 
   <div id="rejected-section" class="sub-section" style="display:none;">
     <div class="section-header">
@@ -319,6 +348,8 @@
     applyViewVisibility();
     var pend = document.getElementById('submissions-list');
     if (pend) Loading.show(pend, Loading.rows(4, 'Loading pending submissions'));
+    var unpub = document.getElementById('unpublished-list');
+    if (unpub) Loading.show(unpub, Loading.rows(2, 'Loading unpublished listings'));
     var pub = document.getElementById('published-list');
     if (pub) Loading.show(pub, Loading.rows(4, 'Loading published listings'));
     var fb = document.getElementById('feedback-list');
@@ -342,9 +373,10 @@
         throw new Error([e.error || 'HTTP ' + res.status, e.message].filter(Boolean).join(' — '));
       }
 
-      const { pending, published, feedback, rejected } = await res.json();
+      const { pending, published, feedback, rejected, unpublished } = await res.json();
       startSessionKeepAlive();
       renderPending(pending);
+      renderUnpublished(unpublished);
       renderPublished(published);
       renderRejected(rejected || []);
       renderFeedback(feedback || []);
@@ -464,6 +496,89 @@
         msg.textContent = failed.length ? 'Could not delete: ' + failed.join(', ') + '. Try again.' : '✓ Deleted.';
       });
   });
+
+  // ── Unpublished ──────────────────────────────────────────────────────────
+  // admin_notes is a run of dated lines joined with " || " (older rows also
+  // use newlines). The unpublish date comes from the latest line that mentions
+  // unpublishing, since no column records it; the note shown is the last line.
+  function noteLines(notes) {
+    return String(notes || '').split(/\s*\|\|\s*|\r?\n+/).map(l => l.trim()).filter(Boolean);
+  }
+  function unpublishedOn(notes) {
+    const lines = noteLines(notes);
+    for (let i = lines.length - 1; i >= 0; i--) {
+      const m = lines[i].match(/^(\d{4}-\d{2}-\d{2})\b.*unpublish/i);
+      if (m) return m[1];
+    }
+    return null;
+  }
+  function niceDate(iso) {
+    const [y, m, d] = String(iso).split('-').map(Number);
+    if (!y || !m || !d) return iso;
+    return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+  }
+
+  function renderUnpublished(rows) {
+    const heading = document.getElementById('unpublished-heading');
+    const list = document.getElementById('unpublished-list');
+    Loading.clear(list);
+    list.innerHTML = '';
+    if (rows === null || rows === undefined) {
+      heading.textContent = 'Unpublished';
+      list.innerHTML = '<p class="empty-state">Couldn\'t load unpublished listings. Reload the page to try again.</p>';
+      return;
+    }
+    heading.textContent = 'Unpublished (' + rows.length + ')';
+    if (!rows.length) { list.innerHTML = '<p class="empty-state">No unpublished listings.</p>'; return; }
+    rows.forEach(row => list.appendChild(buildUnpublishedCard(row)));
+  }
+
+  function buildUnpublishedCard(row) {
+    const card = document.createElement('div');
+    card.className = 'unpub-card';
+    card.id = 'unpub-' + row.id;
+    const org = row.org_legal_name || row.org_domain || row.website || null;
+    const on = unpublishedOn(row.admin_notes);
+    const lines = noteLines(row.admin_notes);
+    const last = lines.length ? lines[lines.length - 1] : null;
+    card.innerHTML =
+      '<span class="unpub-name">' + esc(row.name) + '</span>' +
+      '<span class="unpub-meta">' + [
+        org ? esc(org) : null,
+        on ? 'Unpublished ' + esc(niceDate(on)) : 'Unpublish date not recorded',
+      ].filter(Boolean).join(' · ') + '</span>' +
+      (last ? '<p class="unpub-note"><span class="unpub-note-label">Last note:</span> ' + esc(last) + '</p>' : '') +
+      '<div class="unpub-actions">' +
+        '<a href="/admin-review?id=' + encodeURIComponent(row.id) + '">View</a>' +
+        '<a href="/admin-review?id=' + encodeURIComponent(row.id) + '&amp;edit=1">Edit</a>' +
+        '<button type="button" class="btn-move-pending">Move to pending</button>' +
+        '<span class="unpub-msg" id="unpub-msg-' + row.id + '"></span>' +
+      '</div>';
+    card.querySelector('.btn-move-pending').addEventListener('click', function () {
+      confirmAction('Move "' + row.name + '" to pending?',
+        'It goes back into Pending submissions for you to approve again. It stays hidden from the public site until you approve it.',
+        'Move to pending', function () { moveToPending(row, card); }, false);
+    });
+    return card;
+  }
+
+  async function moveToPending(row, card) {
+    const btn = card.querySelector('.btn-move-pending');
+    const msg = document.getElementById('unpub-msg-' + row.id);
+    btn.disabled = true;
+    msg.textContent = 'Moving…';
+    try {
+      const res = await postAction({ action: 'move-to-pending', id: row.id });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || ('HTTP ' + res.status));
+      msg.textContent = '✓ Moved to pending.';
+      // Reload both lists from the server, so the queue above shows it.
+      setTimeout(loadAll, 600);
+    } catch (err) {
+      msg.textContent = 'Error: ' + err.message;
+      btn.disabled = false;
+    }
+  }
 
   function renderRejected(rows) {
     const section = document.getElementById('rejected-section');

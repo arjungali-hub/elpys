@@ -27,6 +27,14 @@ function isValidImageUrl(url) {
   return url.startsWith(STORAGE_IMAGE_PREFIX) && IMAGE_FILENAME_RE.test(url.slice(STORAGE_IMAGE_PREFIX.length));
 }
 
+// Today's date in Pacific time as YYYY-MM-DD, for dated admin_notes lines
+// (the same calendar the site uses for event dates).
+function pacificDateIso() {
+  try {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  } catch (_) { return new Date().toISOString().slice(0, 10); }
+}
+
 function supabaseHeaders(extra) {
   return Object.assign({
     apikey:        SUPABASE_KEY,
@@ -49,19 +57,25 @@ module.exports = async function handler(req, res) {
   const cookie = adminSessionCookie();
   if (cookie) res.setHeader('Set-Cookie', cookie);
 
-  // ── GET — return pending + published ────────────────────────────────────────
+  // ── GET — return pending + published (+ unpublished, rejected, feedback) ────
   if (req.method === 'GET') {
     // A paused or unreachable Supabase project makes fetch reject outright,
     // which is the case this whole path exists for — unhandled, it produced a
     // bodyless 500 and the panel had nothing to show.
-    let pendingRes, publishedRes, feedbackRes, rejectedRes;
+    let pendingRes, publishedRes, feedbackRes, rejectedRes, unpublishedRes;
     try {
-      [pendingRes, publishedRes, feedbackRes, rejectedRes] = await Promise.all([
+      [pendingRes, publishedRes, feedbackRes, rejectedRes, unpublishedRes] = await Promise.all([
         fetch(SUPABASE_URL + 'Opportunities?status=eq.pending&select=*&order=created_at.asc',  { headers: supabaseHeaders() }),
         fetch(SUPABASE_URL + 'Opportunities?status=eq.published&select=*&order=name.asc', { headers: supabaseHeaders() }),
         fetch(SUPABASE_URL + 'Feedback?select=*&order=created_at.desc&limit=200', { headers: supabaseHeaders() }),
         // Read-only record on the Approve page of why each was turned down.
         fetch(SUPABASE_URL + 'Opportunities?status=eq.rejected&select=id,name,org_domain,website,created_at,rejected_at,rejection_reason&order=rejected_at.desc.nullslast&limit=200',
+              { headers: supabaseHeaders() }),
+        // Listings taken down by hand (status 'unpublished'). Not waiting for
+        // approval, so never part of the pending queue above; shown in their
+        // own section on /admin-approve, and opened on /admin-review. Full
+        // rows, because admin-review shows and edits them.
+        fetch(SUPABASE_URL + 'Opportunities?status=eq.unpublished&select=*&order=name.asc&limit=500',
               { headers: supabaseHeaders() }),
       ]);
     } catch (err) {
@@ -85,11 +99,12 @@ module.exports = async function handler(req, res) {
       return { ok: true, rows: parsed };
     }
 
-    const [pending, published, feedback, rejected] = await Promise.all([
-      rows(pendingRes,   'pending'),
-      rows(publishedRes, 'published'),
-      rows(feedbackRes,  'feedback'),
-      rows(rejectedRes,  'rejected'),
+    const [pending, published, feedback, rejected, unpublished] = await Promise.all([
+      rows(pendingRes,     'pending'),
+      rows(publishedRes,   'published'),
+      rows(feedbackRes,    'feedback'),
+      rows(rejectedRes,    'rejected'),
+      rows(unpublishedRes, 'unpublished'),
     ]);
 
     // Feedback and the rejected list are side panels — losing either should
@@ -107,6 +122,9 @@ module.exports = async function handler(req, res) {
       published: published.rows,
       feedback:  feedback.ok ? feedback.rows : [],
       rejected:  rejected.ok ? rejected.rows : [],
+      // null (not []) when the query failed, so the page can say it couldn't
+      // load rather than show "no unpublished listings".
+      unpublished: unpublished.ok ? unpublished.rows : null,
     });
   }
 
@@ -360,6 +378,46 @@ module.exports = async function handler(req, res) {
         // boxes without a reload.
         geocoded: geocoded ? { lat: geocoded.lat, lng: geocoded.lng } : null,
       });
+    }
+
+    // Unpublished -> pending, and nothing else. An unpublished listing is one
+    // Krish took down by hand; this puts it back in the approval queue, where
+    // he approves it the normal way. The status filter on the PATCH makes the
+    // move atomic: a row that isn't 'unpublished' at that moment is never
+    // touched, so this can't move a published, pending or rejected row, and
+    // it can never set 'published' (the value is fixed here). The only other
+    // field written is admin_notes, which gets one dated line appended.
+    if (action === 'move-to-pending') {
+      const row = await fetchRow();
+      if (!row) return res.status(404).json({ error: 'No opportunity matched id ' + id + '.' });
+      if (row.status !== 'unpublished') {
+        return res.status(409).json({
+          error: 'Only an unpublished listing can be moved to pending. This one is "' + row.status + '".',
+        });
+      }
+      const line = pacificDateIso() + ': moved from unpublished back to pending from the admin';
+      const notes = row.admin_notes && String(row.admin_notes).trim()
+        ? String(row.admin_notes).replace(/\s+$/, '') + ' || ' + line
+        : line;
+      const r = await fetch(
+        SUPABASE_URL + 'Opportunities?id=eq.' + encodeURIComponent(id) + '&status=eq.unpublished',
+        {
+          method: 'PATCH',
+          headers: supabaseHeaders({ 'Content-Type': 'application/json', Prefer: 'return=representation' }),
+          body: JSON.stringify({ status: 'pending', admin_notes: notes }),
+        }
+      );
+      const text = await r.text().catch(() => '');
+      let changed = null;
+      try { changed = JSON.parse(text); } catch (_) { /* leave null */ }
+      if (!r.ok) {
+        console.error('move-to-pending PATCH failed:', r.status, text.slice(0, 500));
+        return res.status(r.status).json({ error: 'Save failed.', message: (changed && changed.message) || null });
+      }
+      if (!Array.isArray(changed) || changed.length !== 1) {
+        return res.status(409).json({ error: 'Nothing was changed: the listing is no longer unpublished. Reload the page.' });
+      }
+      return res.status(200).json({ ok: true, id: changed[0].id, status: changed[0].status });
     }
 
     if (action === 'unpublish') {
