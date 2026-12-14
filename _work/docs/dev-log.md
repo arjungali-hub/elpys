@@ -71,6 +71,17 @@ for 91 has only Edit / Move to pending and opens the form with &edit=1;
 pending 145 still has Approve; 1280 and 390 wide, no overflow. No real
 listing's status was changed.
 
+**Production (after deploy 60ac4db):** /bellevue-farmers-market,
+/bellevue-botanical-garden, /shelter-assistant-the-sophia-way,
+/prepare-a-hot-meal-the-sophia-way and
+/issaquah-food-clothing-bank-food-bank-shifts all 404 (control /hopelink 200).
+sitemap.xml has 22 URLs: the 8 static pages plus exactly the 14 published
+listing slugs (matches the DB's published + not-past list); none of the
+unpublished or pending slugs appear. GET /api/admin with no or a wrong admin
+password, and POST move-to-pending with none, all 401. DB re-read afterwards:
+statuses unchanged (pending 145,146,148,149; unpublished 91,100,142,144,147).
+The live "Move to pending" itself is untested on purpose, waiting on Krish.
+
 ## 2026-12-08 — Listing pages stop jumping while they load, and the cover photo loads sooner
 
 Branch `fix/listing-pages-stop-jumping-on-load`. Prompted by the Dec 2026
