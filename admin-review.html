@@ -235,6 +235,8 @@
       font-weight: 500; color: var(--text-main); background: var(--bg-primary); border: 1px solid var(--border-strong);
     }
     .btn-edit:hover, .btn-unpublish:hover, .btn-cancel:hover { background: var(--bg-surface); }
+    .unpub-banner { font-size: 0.8125rem; font-weight: 600; color: var(--text-main); background: var(--bg-surface);
+                    border: 1px dashed var(--border-strong); border-radius: var(--radius); padding: 0.5rem 0.75rem; margin: 0.4rem 0 0.75rem; }
 
     .btn-reject, .btn-delete {
       font-weight: 700; color: var(--text-main); background: var(--bg-primary); border: 1px solid var(--text-main);
@@ -330,7 +332,7 @@
         const e = await res.json().catch(() => ({}));
         throw new Error([e.error || 'HTTP ' + res.status, e.message].filter(Boolean).join(' — '));
       }
-      const { pending, published } = await res.json();
+      const { pending, published, unpublished } = await res.json();
       startSessionKeepAlive();
 
       let row = (pending || []).find(r => String(r.id) === ID);
@@ -339,6 +341,10 @@
       } else {
         row = (published || []).find(r => String(r.id) === ID);
         if (row) CURRENT_KIND = 'published';
+      }
+      if (!row) {
+        row = (unpublished || []).find(r => String(r.id) === ID);
+        if (row) CURRENT_KIND = 'unpublished';
       }
 
       // Loading.clear only lifts the shimmer class — the skeleton markup
@@ -352,11 +358,16 @@
       }
 
       document.title = row.name + ' — Elpys Admin';
-      document.getElementById('page-subtitle').textContent =
-        CURRENT_KIND === 'pending' ? 'Reviewing a pending submission' : 'Editing a published listing';
-      document.getElementById('back-link').href = CURRENT_KIND === 'pending' ? '/admin-approve' : '/admin-edit';
-      document.getElementById('back-link').textContent =
-        CURRENT_KIND === 'pending' ? '← Pending submissions' : '← Published listings';
+      document.getElementById('page-subtitle').textContent = {
+        pending: 'Reviewing a pending submission', published: 'Editing a published listing',
+        unpublished: 'An unpublished listing (hidden from the site, not in the approval queue)',
+      }[CURRENT_KIND];
+      document.getElementById('back-link').href = {
+        pending: '/admin-approve', published: '/admin-edit', unpublished: '/admin-approve#unpublished-section',
+      }[CURRENT_KIND];
+      document.getElementById('back-link').textContent = {
+        pending: '← Pending submissions', published: '← Published listings', unpublished: '← Unpublished listings',
+      }[CURRENT_KIND];
 
       // Back from a security-check round-trip with unsaved edits: seed the
       // edit form's photos and schedule from them before it is built (the
@@ -374,9 +385,15 @@
         keptExtra.schedule.forEach(k => { const [d, sl] = k.split(':'); (sch[d] = sch[d] || []).push(sl); });
         buildRow.schedule = sch;
       }
-      const card = CURRENT_KIND === 'pending' ? buildPendingCard(buildRow) : buildPublishedCard(buildRow);
+      const card = CURRENT_KIND === 'pending' ? buildPendingCard(buildRow)
+                 : CURRENT_KIND === 'unpublished' ? buildUnpublishedCard(buildRow)
+                 : buildPublishedCard(buildRow);
       container.appendChild(card);
       if (CURRENT_KIND === 'pending') initApproveMap(row);
+      // "Edit" links from the Unpublished section open the form straight away.
+      if (CURRENT_KIND === 'unpublished' && new URLSearchParams(location.search).get('edit') === '1' && !keptExtra) {
+        toggleEdit(row.id, true);
+      }
       if (keptExtra) {
         const edit = document.getElementById('edit-' + row.id);
         if (edit) ElpysForm.restore(edit, 'admin-review');
@@ -774,6 +791,49 @@
     card.querySelector('.btn-cancel').addEventListener('click',    () => toggleEdit(row.id, false));
     card.querySelector('.btn-unpublish').addEventListener('click', () => handleUnpublish(row));
     card.querySelector('.btn-delete').addEventListener('click',    () => handleDelete(row.id, row.name));
+    return card;
+  }
+
+  // An unpublished listing: view and edit it, or move it back to the approval
+  // queue. Deliberately no Approve / Publish / Unpublish here: going back to
+  // pending is the only way out, and approving happens from the pending card.
+  function buildUnpublishedCard(row) {
+    _cardRows[row.id] = Object.assign({}, row);
+    const card = document.createElement('div');
+    card.className = 'submission-card';
+    card.id = 'card-' + row.id;
+    card.innerHTML =
+      '<div class="sub-name">' + esc(row.name) + '</div>' +
+      '<p class="unpub-banner">Unpublished: hidden from the public site and not in the approval queue.</p>' +
+      '<div class="sub-meta">' + metaHtml(row, 'unpublished') + '</div>' +
+      listingViewHtml(row) +
+      editFormHtml(row, { withPlacement: true, withMsg: true, withVerification: false }) +
+      '<div class="sub-actions" id="actions-' + row.id + '">' +
+        '<button class="btn-edit">Edit</button>' +
+        '<button class="btn-unpublish btn-move-pending">Move to pending</button>' +
+        '<span class="sub-action-msg" id="msg2-' + row.id + '"></span>' +
+      '</div>';
+    wireScheduleCells(card);
+    wireTypeToggle(card, row.id);
+    wirePhotoFields(card, row.id);
+    card.querySelector('.btn-edit').addEventListener('click',   () => toggleEdit(row.id));
+    card.querySelector('.btn-save').addEventListener('click',   () => handleSave(row.id));
+    card.querySelector('.btn-cancel').addEventListener('click', () => toggleEdit(row.id, false));
+    card.querySelector('.btn-move-pending').addEventListener('click', () => {
+      confirmAction('Move "' + row.name + '" to pending?',
+        'It goes back into Pending submissions for you to approve again. It stays hidden from the public site until you approve it.',
+        'Move to pending', async function () {
+          const id = row.id;
+          setPublishedBtns(id, true); setCardMsg2(id, 'Moving…', '#6B7280');
+          try {
+            const res = await postAction({ action: 'move-to-pending', id });
+            const body = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(body.error || ('HTTP ' + res.status));
+            setCardMsg2(id, '✓ Moved to pending. Taking you back…', '#111827');
+            setTimeout(function () { location.href = '/admin-approve'; }, 800);
+          } catch (err) { setCardMsg2(id, 'Error: ' + err.message, '#111827'); setPublishedBtns(id, false); }
+        }, false);
+    });
     return card;
   }
 
