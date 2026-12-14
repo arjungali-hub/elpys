@@ -512,6 +512,11 @@
     }
     return null;
   }
+  function pacificDayOf(ts) {
+    try {
+      return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ts));
+    } catch (_) { return String(ts).slice(0, 10); }
+  }
   function niceDate(iso) {
     const [y, m, d] = String(iso).split('-').map(Number);
     if (!y || !m || !d) return iso;
@@ -538,7 +543,12 @@
     card.className = 'unpub-card';
     card.id = 'unpub-' + row.id;
     const org = row.org_legal_name || row.org_domain || row.website || null;
-    const on = unpublishedOn(row.admin_notes);
+    // status_changed_at (added 2026-12-14) is exact for anything unpublished
+    // since then; rows that existed before were backfilled to created_at, so
+    // for those the date comes from the notes.
+    const changedAt = row.status_changed_at && row.created_at && Date.parse(row.status_changed_at) > Date.parse(row.created_at) + 1000
+      ? row.status_changed_at : null;
+    const on = changedAt ? pacificDayOf(changedAt) : unpublishedOn(row.admin_notes);
     const lines = noteLines(row.admin_notes);
     const last = lines.length ? lines[lines.length - 1] : null;
     card.innerHTML =
