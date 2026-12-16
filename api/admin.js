@@ -461,6 +461,42 @@ module.exports = async function handler(req, res) {
       return res.status(200).json({ ok: true, id: changed[0].id, status: changed[0].status });
     }
 
+    // Permanently delete an unpublished listing (Krish, 2026-12-15), from the
+    // Unpublished section on /admin-approve or from /admin-review. Unpublished
+    // only: the DELETE itself is filtered on status=eq.unpublished, so a row
+    // that is pending, published or rejected, or that changed status in
+    // between, is never touched (409, nothing deleted). Its data_review_flags
+    // rows go with it (ON DELETE CASCADE on data_review_flags.opportunity_id).
+    // Its photos stay in Storage until the weekly "Delete unused photos" job
+    // (api/cleanup-photos.js), the same as every other delete. Separate from
+    // the older 'delete' below, which the published card and "Delete past
+    // events" use and which has no status check.
+    if (action === 'delete-unpublished') {
+      const row = await fetchRow();
+      if (!row) return res.status(404).json({ error: 'No opportunity matched id ' + id + '.' });
+      if (row.status !== 'unpublished') {
+        return res.status(409).json({
+          error: 'Only an unpublished listing can be deleted here. This one is "' + row.status + '".',
+        });
+      }
+      const r = await fetch(
+        SUPABASE_URL + 'Opportunities?id=eq.' + encodeURIComponent(id) + '&status=eq.unpublished',
+        { method: 'DELETE', headers: supabaseHeaders({ Prefer: 'return=representation' }) }
+      );
+      const text = await r.text().catch(() => '');
+      let gone = null;
+      try { gone = JSON.parse(text); } catch (_) { /* leave null */ }
+      if (!r.ok) {
+        console.error('delete-unpublished failed:', r.status, text.slice(0, 500));
+        return res.status(r.status).json({ error: 'Delete failed.', message: (gone && gone.message) || null });
+      }
+      if (!Array.isArray(gone) || gone.length !== 1) {
+        return res.status(409).json({ error: 'Nothing was deleted: the listing is no longer unpublished. Reload the page.' });
+      }
+      console.log('delete-unpublished: deleted id', gone[0].id, JSON.stringify(gone[0].name));
+      return res.status(200).json({ ok: true, id: gone[0].id });
+    }
+
     // Soft delete: a rejected submission is exactly the record of an org that
     // FAILED the accountability check — deleting it hard-deletes the finding
     // along with it, and nothing then stops the same org being resubmitted

@@ -794,9 +794,10 @@
     return card;
   }
 
-  // An unpublished listing: view and edit it, or move it back to the approval
-  // queue. Deliberately no Approve / Publish / Unpublish here: going back to
-  // pending is the only way out, and approving happens from the pending card.
+  // An unpublished listing: view and edit it, move it back to the approval
+  // queue, or delete it for good. Deliberately no Approve / Publish /
+  // Unpublish here: going back to pending is the only way back to the site,
+  // and approving happens from the pending card.
   function buildUnpublishedCard(row) {
     _cardRows[row.id] = Object.assign({}, row);
     const card = document.createElement('div');
@@ -811,6 +812,7 @@
       '<div class="sub-actions" id="actions-' + row.id + '">' +
         '<button class="btn-edit">Edit</button>' +
         '<button class="btn-unpublish btn-move-pending">Move to pending</button>' +
+        '<button class="btn-delete btn-delete-unpub">Delete permanently</button>' +
         '<span class="sub-action-msg" id="msg2-' + row.id + '"></span>' +
       '</div>';
     wireScheduleCells(card);
@@ -833,6 +835,23 @@
             setTimeout(function () { location.href = '/admin-approve'; }, 800);
           } catch (err) { setCardMsg2(id, 'Error: ' + err.message, '#111827'); setPublishedBtns(id, false); }
         }, false);
+    });
+    // Unpublished only: api/admin.js refuses (409) unless the row is still
+    // 'unpublished' when the delete runs.
+    card.querySelector('.btn-delete-unpub').addEventListener('click', () => {
+      confirmAction('Delete "' + row.name + '" permanently?',
+        'The listing and everything stored with it, including its notes and any data review flags, are removed from the database. This can\'t be undone. Any photos are removed by the next "Delete unused photos".',
+        'Delete permanently', async function () {
+          const id = row.id;
+          setPublishedBtns(id, true); setCardMsg2(id, 'Deleting…', '#6B7280');
+          try {
+            const res = await postAction({ action: 'delete-unpublished', id });
+            const body = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(body.error || ('HTTP ' + res.status));
+            setCardMsg2(id, '✓ Deleted. Taking you back…', '#111827');
+            setTimeout(function () { location.href = '/admin-approve#unpublished-section'; }, 800);
+          } catch (err) { setCardMsg2(id, 'Error: ' + err.message, '#111827'); setPublishedBtns(id, false); }
+        });
     });
     return card;
   }

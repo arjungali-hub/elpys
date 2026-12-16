@@ -128,11 +128,13 @@
     .unpub-actions a { font-size: 0.875rem; color: var(--text-main); text-decoration: underline; }
     .unpub-actions button { font-family: inherit; font-size: 0.875rem; font-weight: 600; color: var(--text-main);
                   background: var(--bg-primary); border: 1px solid var(--text-main); border-radius: var(--radius);
-                  padding: 0.45rem 0.9rem; cursor: pointer; margin-left: auto; }
+                  padding: 0.45rem 0.9rem; cursor: pointer; }
+    .unpub-actions .btn-move-pending { margin-left: auto; }
+    .unpub-actions .btn-delete-unpub { font-weight: 700; }
     .unpub-actions button:hover { background: var(--text-main); color: #fff; }
     .unpub-actions button:disabled { opacity: 0.4; cursor: not-allowed; }
     .unpub-msg { flex-basis: 100%; font-size: 0.8125rem; color: var(--text-muted); font-weight: 600; }
-    @media (max-width: 480px) { .unpub-actions button { margin-left: 0; width: 100%; } }
+    @media (max-width: 480px) { .unpub-actions button, .unpub-actions .btn-move-pending { margin-left: 0; width: 100%; } }
   </style>
 </head>
 <body>
@@ -160,7 +162,7 @@
     <div class="section-header">
       <h2 id="unpublished-heading">Unpublished</h2>
     </div>
-    <p class="section-note">Listings you took down. They're hidden from the public site and aren't waiting for approval, so they're not in the queue above. "Move to pending" puts one back in the queue, where you approve it as usual.</p>
+    <p class="section-note">Listings you took down. They're hidden from the public site and aren't waiting for approval, so they're not in the queue above. "Move to pending" puts one back in the queue, where you approve it as usual. "Delete" removes one for good.</p>
     <div id="unpublished-list"></div>
   </div>
 
@@ -562,6 +564,7 @@
         '<a href="/admin-review?id=' + encodeURIComponent(row.id) + '">View</a>' +
         '<a href="/admin-review?id=' + encodeURIComponent(row.id) + '&amp;edit=1">Edit</a>' +
         '<button type="button" class="btn-move-pending">Move to pending</button>' +
+        '<button type="button" class="btn-delete-unpub">Delete</button>' +
         '<span class="unpub-msg" id="unpub-msg-' + row.id + '"></span>' +
       '</div>';
     card.querySelector('.btn-move-pending').addEventListener('click', function () {
@@ -569,7 +572,31 @@
         'It goes back into Pending submissions for you to approve again. It stays hidden from the public site until you approve it.',
         'Move to pending', function () { moveToPending(row, card); }, false);
     });
+    card.querySelector('.btn-delete-unpub').addEventListener('click', function () {
+      confirmAction('Delete "' + row.name + '" permanently?',
+        'The listing and everything stored with it, including its notes and any data review flags, are removed from the database. This can\'t be undone. Any photos are removed by the next "Delete unused photos".',
+        'Delete permanently', function () { deleteUnpublished(row, card); });
+    });
     return card;
+  }
+
+  // Unpublished only: api/admin.js refuses (409) unless the row is still
+  // 'unpublished' when the delete runs.
+  async function deleteUnpublished(row, card) {
+    const btns = card.querySelectorAll('.unpub-actions button');
+    const msg = document.getElementById('unpub-msg-' + row.id);
+    btns.forEach(b => b.disabled = true);
+    msg.textContent = 'Deleting…';
+    try {
+      const res = await postAction({ action: 'delete-unpublished', id: row.id });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || ('HTTP ' + res.status));
+      msg.textContent = '✓ Deleted.';
+      setTimeout(loadAll, 600);
+    } catch (err) {
+      msg.textContent = 'Error: ' + err.message;
+      btns.forEach(b => b.disabled = false);
+    }
   }
 
   async function moveToPending(row, card) {
