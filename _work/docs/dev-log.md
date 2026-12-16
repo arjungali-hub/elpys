@@ -7,6 +7,25 @@ lives in the Claude Project itself, not this repo, and is the narrative canonica
 doc) — this file is the raw log a Cowork session pulls from when refreshing that
 doc, not a replacement for it.
 
+## 2026-12-15 — Homepage cards: category and date labels no longer overlap
+
+Branch `card-pills-wrap`. Krish sent a screenshot: on the one-time event cards,
+the category label ("COMMUNITY · ENVIRONMENT") ran under the date label ("SAT,
+DEC 19, 2026"). Each was positioned on its own (`position: absolute`, one from
+the left, one from the right) with nothing stopping them meeting. Older than the
+new no-photo pictures, which just made it easier to see.
+
+index.html wraps the two labels in a `.card-pills` row; styles.css makes that
+row a wrapping flex box across the top of the photo (side by side when both fit,
+the date on a second line under the category when they don't) and drops the
+per-label left/right positions. No other page uses these classes.
+
+Tests 88/88 (no logic changed). Checked on the Vercel preview in the built-in
+browser at 1280 and 375 wide: all 20 cards measured, no label overlaps another,
+none is cut short, none sticks out of the photo, no sideways scroll. All 4 dated
+cards (every current one has a two-word category) show the date on the second
+line.
+
 ## 2026-12-15 — /submit refuses only live names; same-name note for the admin
 
 Branch `submit-name-check-live-only`. Krish's answer to the open question: "it
