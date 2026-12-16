@@ -7,6 +7,20 @@ lives in the Claude Project itself, not this repo, and is the narrative canonica
 doc) — this file is the raw log a Cowork session pulls from when refreshing that
 doc, not a replacement for it.
 
+## 2026-12-15 — Privacy policy: feedback retention wording made accurate
+
+Branch `privacy-feedback-wording`. Krish said "yes" to fixing the feedback row
+the same way as the submissions row (entry below).
+
+privacy.html section 7, "Feedback you send us": "Up to 12 months, and deleted
+sooner once the problem it reports is fixed." is now "Deleted once 12 months
+have passed, or sooner once the problem it reports is fixed." The rest of the
+row is unchanged. Feedback is removed by the same monthly `enforce_retention()`
+run (Feedback older than 12 months by `created_at`), so "up to 12 months" could
+be about a month short. "Sooner once fixed" is done by hand with the Delete
+button on /admin-feedback (`delete-feedback` in api/admin.js); the Feedback
+table had 0 rows when checked.
+
 ## 2026-12-15 — Privacy policy: retention wording made accurate
 
 Branch `privacy-retention-wording`. Krish: "change them. make it a subtle
