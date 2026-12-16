@@ -486,7 +486,7 @@
             ' data-original="' + safeUrl(opp._coverImageUrl) + '" onerror="photoFallback(this)"' +
             ' alt="' + esc(opp.name) + ' — cover photo" />' +
         '</button></div>'
-      : '<div class="detail-cover"><span class="detail-cover-fallback">' + categoryFallbackIconHtml(opp.tag) + '</span></div>';
+      : '<div class="detail-cover"><span class="detail-cover-fallback">' + categoryFallbackIconHtml(opp.tag, opp.slug) + '</span></div>';
 
     const galleryHtml = galleryUrls.length
       ? '<div class="detail-gallery" role="group" aria-label="More photos of ' + esc(opp.name) + '">' +
@@ -499,7 +499,7 @@
         '</div>'
       : '';
 
-    // Only when there's a photo to credit: the fallback icon is our own.
+    // Only when there's a photo to credit: the fallback illustration is our own.
     const creditHtml = opp._photoCredit && (opp._coverImageUrl || galleryUrls.length)
       ? '<p class="detail-photo-credit">Photo: ' + esc(opp._photoCredit) + '</p>'
       : '';
