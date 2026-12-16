@@ -7,6 +7,22 @@ lives in the Claude Project itself, not this repo, and is the narrative canonica
 doc) — this file is the raw log a Cowork session pulls from when refreshing that
 doc, not a replacement for it.
 
+## 2026-12-15 — Privacy policy: say that taken-down listings are kept until deleted
+
+Branch `privacy-unpublished-line`. Krish's yes to the open question from the
+Unpublished work. privacy.html section 7, "Opportunity submissions" row, now
+reads: "Published listings are kept as long as the listing is on the site. A
+listing we take down from the site is kept, hidden, until we delete it, so it
+can be put back later. Submissions we decline are deleted within 12 months."
+"Last updated" moved from November 30 to December 15, 2026. Nothing else
+quotes that text (searched the repo).
+
+Not changed, raised with Krish: the section's opening line still says "We
+don't keep personal information indefinitely", while a taken-down listing can
+hold an org's contact email/phone with no end date. Pending submissions that
+are never reviewed (deleted 12 months after they last became pending) aren't
+mentioned in the table either.
+
 ## 2026-12-15 — Live tests: "Move to pending" and the new Delete button, on throwaway rows
 
 No code change. Production (deploy d7d8aed), live database, Krish signed in
