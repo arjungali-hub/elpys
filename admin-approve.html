@@ -87,6 +87,11 @@
     .list-row-name { display: block; font-size: 1rem; font-weight: 600; letter-spacing: -0.01em; color: var(--text-main); margin-bottom: 0.2rem; }
     .list-row-meta { display: block; font-size: 0.8125rem; color: var(--muted); }
     .verify-missing-badge { color: #92400e; font-weight: 700; }
+    /* A pending submission whose name matches another listing (api/admin.js
+       name_matches). The visitor wasn't told, so it has to stand out here. */
+    .list-row.has-name-match { border: 2px solid #C2410C; }
+    .name-match-flag { display: block; font-size: 0.8125rem; font-weight: 700; color: #7C2D12; background: #FFF7ED;
+                       border-radius: var(--radius); padding: 0.4rem 0.65rem; margin-bottom: 0.55rem; overflow-wrap: anywhere; }
 
     /* Feedback cards still keep their inline delete button — a short message
        plus a single destructive action isn't the "too much on one page"
@@ -421,11 +426,22 @@
     return parts.filter(Boolean).join(' · ');
   }
 
+  // Pending rows only: api/admin.js lists the other listings with the same
+  // name. Details (dates, reject reason, links) are on /admin-review.
+  const MATCH_WORD = { published: 'live', pending: 'also pending', unpublished: 'unpublished', rejected: 'rejected' };
+  function nameMatchFlag(row) {
+    const m = Array.isArray(row.name_matches) ? row.name_matches : [];
+    if (!m.length) return '';
+    return '<span class="name-match-flag">⚠ Same name as ' + (m.length === 1 ? 'a listing' : m.length + ' listings') +
+      ' already here (' + m.map(x => esc(MATCH_WORD[x.status] || x.status)).join(', ') + '). Open it for details.</span>';
+  }
+
   function buildListRow(row, kind) {
     const a = document.createElement('a');
-    a.className = 'list-row';
+    const flag = kind === 'pending' ? nameMatchFlag(row) : '';
+    a.className = 'list-row' + (flag ? ' has-name-match' : '');
     a.href = '/admin-review?id=' + row.id;
-    a.innerHTML =
+    a.innerHTML = flag +
       '<span class="list-row-name">' + esc(row.name) + '</span>' +
       '<span class="list-row-meta">' + metaSummary(row, kind) + '</span>';
     return a;

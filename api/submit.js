@@ -246,24 +246,32 @@ async function handleSubmit(req, res) {
     normalizedOptional[field] = v;
   }
 
-  // ── 5. Duplicate name check (case-insensitive, all statuses) ─────────────
+  // ── 5. Same-name check (case-insensitive) ─────────────────────────────────
+  // Refused only when the name is already LIVE (published), which anyone can
+  // see on the site anyway. A name matching a pending, unpublished or
+  // rejected listing goes through like any other submission, so the visitor
+  // learns nothing about listings that aren't public. Those matches are kept
+  // for the alert email; the admin pages work them out again on their own
+  // (api/admin.js), so a failed check here loses nothing. See lib/nameMatch.js.
   const submittedName = String(body.name).trim();
   // Escape ilike wildcards so the name is treated as a literal string
   const escapedName = submittedName.replace(/\\/g, '\\\\').replace(/%/g, '\\%').replace(/_/g, '\\_');
+  let nameMatches = [];
   const dupRes = await fetch(
-    SUPABASE_URL + 'Opportunities?name=ilike.' + encodeURIComponent(escapedName) + '&select=id,status&limit=1',
+    SUPABASE_URL + 'Opportunities?name=ilike.' + encodeURIComponent(escapedName) + '&select=id,status&order=id.asc&limit=20',
     { headers: supabaseHeaders() }
   );
   if (!dupRes.ok) {
-    // Not fatal — the insert below is the real gate — but a failure here almost
-    // always means the URL or key is wrong, which would otherwise stay silent.
+    // Not fatal, but a failure here almost always means the URL or key is
+    // wrong, which would otherwise stay silent.
     console.error('Duplicate check failed:', dupRes.status, await dupRes.text().catch(() => ''));
   } else {
-    const dups = await dupRes.json();
-    if (Array.isArray(dups) && dups.length > 0) {
-      const existing = dups[0];
-      const label = existing.status === 'pending' ? 'already been submitted and is awaiting review' : 'already listed on the site';
-      return res.status(409).json({ error: '"' + submittedName + '" has ' + label + '. If you think this is a mistake, please reach out directly.' });
+    const dups = await dupRes.json().catch(() => null);
+    if (Array.isArray(dups)) {
+      if (dups.some(d => d.status === 'published')) {
+        return res.status(409).json({ error: '"' + submittedName + '" is already listed on the site. If you think this is a mistake, please reach out directly.' });
+      }
+      nameMatches = dups.map(d => ({ id: d.id, status: d.status }));
     }
   }
 
@@ -432,7 +440,7 @@ async function handleSubmit(req, res) {
   // The row is saved: tell the Elpys inbox (lib/adminAlert.js — capped wait,
   // never throws), then answer exactly as before.
   async function saved(response) {
-    await sendVisitorAlert(submissionAlert(payload, result.id), startedAt, 'submission');
+    await sendVisitorAlert(submissionAlert(payload, result.id, nameMatches), startedAt, 'submission');
     return res.status(200).json(response);
   }
 

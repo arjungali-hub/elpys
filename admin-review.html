@@ -98,6 +98,17 @@
                        border-left: 3px solid var(--text-main); border-radius: var(--radius);
                        padding: 0.55rem 0.75rem; margin-top: 0.85rem; }
     .geocode-warning span { font-weight: 400; color: var(--text-muted); display: block; margin-top: 0.15rem; }
+    /* Same-name note on a pending submission (api/admin.js name_matches). The
+       one coloured box on the card, on purpose: /submit no longer tells the
+       visitor about a non-public listing with that name, so this is the only
+       place it shows. */
+    .name-match-note { background: #FFF7ED; border: 2px solid #C2410C; border-radius: var(--radius-lg);
+                       padding: 0.9rem 1.1rem; margin: 0 0 1rem; color: var(--text-main); overflow-wrap: anywhere; }
+    .name-match-title { font-size: 1rem; font-weight: 700; color: #7C2D12; margin: 0 0 0.3rem; }
+    .name-match-note p { font-size: 0.875rem; line-height: 1.5; margin: 0 0 0.5rem; }
+    .name-match-note ul { margin: 0; padding-left: 1.1rem; font-size: 0.875rem; line-height: 1.5; }
+    .name-match-note li { margin: 0.2rem 0; }
+    .name-match-note a { color: #7C2D12; font-weight: 600; }
     .approve-field { display: flex; flex-direction: column; gap: 0.25rem; }
     .approve-field label { font-size: 0.75rem; font-weight: 600; color: var(--text-muted); }
     .approve-field input { font-family: inherit; font-size: 0.875rem; border: 1px solid var(--border-strong); border-radius: var(--radius); padding: 0.45rem 0.65rem; background: var(--bg-primary); width: 180px; }
@@ -578,6 +589,37 @@
     '</div>';
   }
 
+  // Other listings with the same name as this pending one (api/admin.js
+  // name_matches), as a note at the very top of the card.
+  function nameMatchNoteHtml(row) {
+    const m = Array.isArray(row.name_matches) ? row.name_matches : [];
+    if (!m.length) return '';
+    const day = ts => {
+      try { return new Date(ts).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/Los_Angeles' }); }
+      catch (_) { return String(ts).slice(0, 10); }
+    };
+    const view = x => ' · <a href="/admin-review?id=' + encodeURIComponent(x.id) + '">View</a>';
+    const items = m.map(x => {
+      const id = ' · #' + esc(x.id);
+      if (x.status === 'rejected') {
+        return '<li><strong>Rejected</strong>' + (x.rejected_at ? ' ' + esc(day(x.rejected_at)) : '') + id +
+          ' · Reason: ' + (x.rejection_reason ? esc(x.rejection_reason) : '<em>none given</em>') + '</li>';
+      }
+      if (x.status === 'unpublished') return '<li><strong>Unpublished</strong> (taken down)' + id + view(x) + '</li>';
+      if (x.status === 'pending') {
+        return '<li><strong>Also pending</strong>' + (x.created_at ? ', submitted ' + esc(day(x.created_at)) : '') + id + view(x) + '</li>';
+      }
+      if (x.status === 'published') return '<li><strong>Live on the site</strong>' + id + view(x) + '</li>';
+      return '<li>' + esc(x.status) + id + '</li>';
+    }).join('');
+    return '<div class="name-match-note" role="note">' +
+      '<p class="name-match-title">⚠ Same name as ' + (m.length === 1 ? 'a listing' : m.length + ' listings') + ' already in the database</p>' +
+      '<p>If this came in through the submit form, the sender saw a normal confirmation and wasn\'t told. ' +
+        'Check whether it\'s the same organization before approving.</p>' +
+      '<ul>' + items + '</ul>' +
+    '</div>';
+  }
+
   function buildPendingCard(row) {
     _cardRows[row.id] = Object.assign({}, row);
     const card = document.createElement('div');
@@ -591,6 +633,7 @@
     const adminNoteHtml = row.admin_notes ? '<p style="font-size:0.8125rem;background:var(--bg-secondary);border:1px solid var(--border);border-left:3px solid var(--text-main);border-radius:5px;padding:0.5rem 0.75rem;margin-bottom:0.75rem;"><strong>Admin note:</strong> ' + esc(row.admin_notes) + '</p>' : '';
 
     card.innerHTML =
+      nameMatchNoteHtml(row) +
       '<div class="sub-name">' + esc(row.name) + '</div>' +
       '<div class="sub-meta">' + metaHtml(row, 'pending') + '</div>' +
       listingViewHtml(row) + adminNoteHtml +

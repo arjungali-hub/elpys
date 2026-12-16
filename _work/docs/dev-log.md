@@ -7,6 +7,44 @@ lives in the Claude Project itself, not this repo, and is the narrative canonica
 doc) — this file is the raw log a Cowork session pulls from when refreshing that
 doc, not a replacement for it.
 
+## 2026-12-15 — /submit refuses only live names; same-name note for the admin
+
+Branch `submit-name-check-live-only`. Krish's answer to the open question: "it
+should only match live listings. If they send it, then it looks like a normal
+submission on their end, but when it is received by admin, it has a big note
+saying that on top of it."
+
+- api/submit.js: the same-name check (case-insensitive `ilike`, wildcards
+  escaped) now fetches up to 20 matches of any status. Only a **published**
+  match refuses (409, wording fixed: '"X" is already listed on the site…';
+  it used to read "has already listed"). Pending / unpublished / rejected
+  matches are saved like any submission, same 200 `{ok:true}`, and passed to
+  the alert email. A failed check is logged and doesn't block.
+- lib/adminAlert.js: `layout()` takes an optional `notice` box (orange, first
+  thing under the logo). `submissionAlert(row, id, matches)` adds it, plus
+  "(name already used)" in the subject, when there are matches (never counting
+  the new row itself).
+- api/admin.js GET: every pending row gets `name_matches` (other listings with
+  the same name: trimmed, inner spaces collapsed, lowercase), built from the
+  lists it already loads (rejected = latest 200), each with id, status, name,
+  created_at, rejected_at, rejection_reason. Worked out on each load, not
+  stored, so it also covers rows added by SQL or the scout skill, and live
+  matches too. The field is display-only; nothing sends it back.
+- admin-approve.html: a pending row with matches gets a 2px orange border and
+  a "⚠ Same name as…" line. admin-review.html: an orange note at the very top
+  of the pending card listing each match (rejected with date and reason;
+  unpublished / also pending / live with a View link).
+- lib/nameMatch.js: `nameKey()` and the status wording, shared.
+- test/name-match.test.js: 12 tests (fakes only, sendEmail mocked). Suite
+  91/91.
+
+Checked: the sample alert email rendered locally (not sent). On the preview,
+with Krish signed in: three throwaway rows "ZZ TEST 4 - delete me" (154
+unpublished, 155 rejected, 156 pending, copies of row 147, added with his
+yes) showed the flag on /admin-approve and the note on /admin-review?id=156
+at 1280 and 375 wide, no sideways scroll, only GETs sent. Not checkable here:
+a real /submit (Turnstile), so the visitor side is covered by the tests only.
+
 ## 2026-12-15 — Illustrated pictures for listings with no photo
 
 Branch `default-listing-art`. Krish's request: make the pictures shown when a
