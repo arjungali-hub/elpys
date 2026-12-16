@@ -7,6 +7,70 @@ lives in the Claude Project itself, not this repo, and is the narrative canonica
 doc) — this file is the raw log a Cowork session pulls from when refreshing that
 doc, not a replacement for it.
 
+## 2026-12-15 — Privacy policy: say that taken-down listings are kept until deleted
+
+Branch `privacy-unpublished-line`. Krish's yes to the open question from the
+Unpublished work. privacy.html section 7, "Opportunity submissions" row, now
+reads: "Published listings are kept as long as the listing is on the site. A
+listing we take down from the site is kept, hidden, until we delete it, so it
+can be put back later. Submissions we decline are deleted within 12 months."
+"Last updated" moved from November 30 to December 15, 2026. Nothing else
+quotes that text (searched the repo).
+
+Not changed, raised with Krish: the section's opening line still says "We
+don't keep personal information indefinitely", while a taken-down listing can
+hold an org's contact email/phone with no end date. Pending submissions that
+are never reviewed (deleted 12 months after they last became pending) aren't
+mentioned in the table either.
+
+## 2026-12-15 — Live tests: "Move to pending" and the new Delete button, on throwaway rows
+
+No code change. Production (deploy d7d8aed), live database, Krish signed in
+as admin in the built-in browser. Nothing was approved or published.
+
+**Throwaway rows.** Both were copies of row 147 (unpublished, never live, no
+photos) with contact email/phone, photos, needs_browser_check and rejection
+fields blanked, `published_at` null, status `unpublished`, inserted by SQL
+after Krish's yes:
+- 150 "ZZ TEST - delete me" (slug zz-test-delete-me), inserted 2026-12-13
+  22:04 Pacific. Krish later added a first admin_notes line "TEST ROW - do not
+  approve...".
+- 153 "ZZ TEST 2 - delete me" (slug zz-test-2-delete-me), inserted 2026-12-15
+  16:58 Pacific.
+Both returned 404 at their public address, and sitemap.xml never listed them
+(22 URLs on Dec 13, 28 on Dec 15 after Krish published 6 listings).
+
+**Move to pending (row 153).** /admin-approve showed it under "Unpublished
+(7)", not in Pending (0). /admin-review?id=153 → "Move to pending" → confirmed
+in the page's modal → "✓ Moved to pending". Database right after: status
+`pending`, published_at still null, admin_notes = the original line + " || 2026-12-15:
+moved from unpublished back to pending from the admin" (Pacific date),
+status_changed_at stamped by the trigger 10 s before the check, and an md5 of
+every other column identical to the one taken right after the insert (so
+nothing else was written). /admin-approve then showed it in Pending (1) and
+Unpublished (6); /zz-test-2-delete-me still 404. Not approved. Deleted by SQL
+(`where id = 153 and slug = ... and name = ...`, 1 row) after Krish's yes.
+
+**Delete button (row 150).** Krish clicked Delete on its Unpublished card on
+/admin-approve and confirmed "Delete permanently". The POST to /api/admin
+answered 200 and the page reloaded to "Unpublished (5)". Database: row 150
+gone, no data_review_flags row for 150 (there were none to cascade), no
+zz-test rows left. Final counts: pending 0, published 20, unpublished 5
+(91, 100, 142, 144, 147), rejected 8, which is exactly where they stood after
+Krish's own approvals earlier the same afternoon. Both test addresses 404,
+sitemap 28 URLs.
+
+**Housekeeping noted:** the Vercel share link made for the
+`admin-delete-unpublished` preview expires 2026-12-16 23:41. The merge commit
+d7d8aed's message starts with a stray byte-order mark (PowerShell 5.1
+`Set-Content -Encoding utf8` writes one); harmless, left as is.
+
+**Still open, asked Krish:** privacy policy section 7 and unpublished
+listings (kept until deleted by hand, which is now possible); /submit's
+"already listed" check matching unpublished and rejected names; whether the
+older `delete` action (published "Delete permanently", "Delete past events")
+should also check status.
+
 ## 2026-12-15 — Admin: Delete button for unpublished listings
 
 Branch `admin-delete-unpublished`. Krish's request: a way to delete a listing
