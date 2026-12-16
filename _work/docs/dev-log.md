@@ -7,6 +7,62 @@ lives in the Claude Project itself, not this repo, and is the narrative canonica
 doc) — this file is the raw log a Cowork session pulls from when refreshing that
 doc, not a replacement for it.
 
+## 2026-12-15 — Admin: Delete button for unpublished listings
+
+Branch `admin-delete-unpublished`. Krish's request: a way to delete a listing
+from the Unpublished section, for unpublished listings only.
+
+**Server** (`api/admin.js`, new POST action `delete-unpublished`, no new api/
+file): reads the row, 404 if missing, 409 with no write unless its stored
+status is `unpublished` (anything in the request is ignored). The DELETE is
+filtered on `id=eq.X&status=eq.unpublished` with `Prefer:
+return=representation`, so a row that stopped being unpublished in between is
+never deleted (409 "Nothing was deleted"). Same admin-password check as every
+other /api/admin call.
+- `data_review_flags` rows go with it: checked live, the FK
+  `data_review_flags_opportunity_id_fkey` is ON DELETE CASCADE.
+- Photos: nothing deletes Storage files at row-delete time, for this or any
+  other delete (published "Delete permanently", "Delete past events",
+  `enforce_retention`). The weekly "Delete unused photos" job
+  (api/cleanup-photos.js, Monday cron plus the admin button) removes any
+  upload no row mentions once it's 24h old. The new delete relies on that
+  too, and its confirm box says so.
+- The older `delete` action is unchanged: it's the published card's "Delete
+  permanently" and "Delete past events", and it has **no status check** (a
+  hand-made request could hard-delete a pending or rejected row). Mentioned to
+  Krish, not changed.
+
+**Pages:** `/admin-approve` Unpublished cards get a "Delete" button next to
+"Move to pending" (full width and stacked on phones); the section note adds
+"Delete" removes one for good. `/admin-review` for an unpublished listing gets
+"Delete permanently" after Edit / Move to pending. Both use the page's own
+confirm box: title `Delete "<name>" permanently?`, body says it is removed from
+the database with its notes and data review flags, can't be undone, and photos
+go with the next "Delete unused photos"; red "Delete permanently" button. After
+a delete, /admin-approve reloads its lists; /admin-review goes to
+/admin-approve#unpublished-section. Pending, published and rejected cards get no
+new button.
+
+**Tests:** new `test/delete-unpublished.test.js` (7, fake table only):
+unpublished row deleted with the guarded filter and nothing else touched;
+pending/published/rejected refused with no DELETE sent; extra request fields
+can't widen it; missing/unknown id; row changed in between → 409 and kept;
+database error reported and row kept; signed out → 401 with nothing read.
+Suite 79/79.
+
+**Checked in the built-in browser** on the Vercel preview (behind Vercel login,
+so opened with a 23-hour share link made through the Vercel connector, expires
+2026-12-16 23:41), signed in as admin by Krish, live data: Unpublished (6)
+cards all show Move to pending + Delete; 1280 wide side by side on the right,
+375 wide stacked full width (302px each), page width 375 = no sideways scroll.
+/admin-review?id=150 shows Edit / Move to pending / Delete permanently at both
+widths. Confirm box opened on row 150 on both pages and cancelled: only GETs
+to /api/admin in the network log, row 150 unchanged.
+
+Seen during this session, not from it: between 16:40 and 16:50 Pacific Krish
+added rows 151 and 152 and approved 145, 146, 148, 149, 151, 152. Counts after
+that: pending 0, published 20, unpublished 6 (incl. test row 150), rejected 8.
+
 ## 2026-12-14 — Unpublish now means unpublished; retention counts from the last status change; status CHECK
 
 Krish's decisions on the Unpublished-section follow-ups (same day).
