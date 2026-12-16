@@ -7,6 +7,33 @@ lives in the Claude Project itself, not this repo, and is the narrative canonica
 doc) — this file is the raw log a Cowork session pulls from when refreshing that
 doc, not a replacement for it.
 
+## 2026-12-15 — Privacy policy: retention wording made accurate
+
+Branch `privacy-retention-wording`. Krish: "change them. make it a subtle
+difference, but it should be true" (the two points raised in the earlier
+"Privacy policy: say that taken-down listings are kept until deleted" entry).
+
+privacy.html section 7:
+- Opening line "We don't keep personal information indefinitely. Specifically:"
+  is now "Here's how long we keep personal information:". A taken-down listing
+  is kept until we delete it, so the old line wasn't true.
+- "Opportunity submissions" row: "Submissions we decline are deleted within 12
+  months." is now "Submissions still waiting for review after 12 months are
+  deleted, and so are submissions we decline, once 12 months have passed since
+  we declined them."
+
+Checked against the live database first: `enforce_retention()` (live version
+counts a pending row's 12 months from `status_changed_at`, rejected from
+`rejected_at`) runs from pg_cron job `elpys-enforce-retention`, schedule
+`17 4 1 * *`, i.e. 04:17 UTC on the 1st of each month. So deletion happens at
+the first monthly run after 12 months, up to about a month later, which is why
+"within 12 months" was replaced rather than kept. "Last updated" stays December
+15, 2026. No other page repeats this wording.
+
+Not changed, flagged to Krish: the "Feedback you send us" row says "Up to 12
+months", but feedback goes through the same monthly job, so it can also run up
+to about a month over.
+
 ## 2026-12-15 — Homepage cards: category and date labels no longer overlap
 
 Branch `card-pills-wrap`. Krish sent a screenshot: on the one-time event cards,
