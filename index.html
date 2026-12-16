@@ -521,8 +521,10 @@
            ' data-slots="' + escHtml(slots) + '" data-event-day="' + escHtml(eventDay) + '">' +
       '<div class="card-photo">' +
         photoHtml +
-        '<span class="card-pill card-pill-category">' + escHtml(opp.tag) + '</span>' +
-        datePill +
+        '<div class="card-pills">' +
+          '<span class="card-pill card-pill-category">' + escHtml(opp.tag) + '</span>' +
+          datePill +
+        '</div>' +
       '</div>' +
       '<div class="card-body">' +
         '<a class="card-name" href="' + safeUrl(opp.link) + '">' + escHtml(opp.name) + '</a>' +
