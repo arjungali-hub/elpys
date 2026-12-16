@@ -8,6 +8,7 @@
 const { checkAdminPassword, adminSessionCookie } = require('../lib/adminAuth');
 const { geocodeAddress }     = require('../lib/geocode');
 const { gateReasons, humanIrsCheck, VERIFY_ACTION_REASONS } = require('../lib/verificationGate');
+const { nameKey }            = require('../lib/nameMatch');
 
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -116,6 +117,33 @@ module.exports = async function handler(req, res) {
         message: bad.message || ('Supabase answered HTTP ' + bad.status + '.'),
       });
     }
+
+    // Each pending row gets name_matches: the other listings (any status)
+    // with the same name, so /admin-approve and /admin-review can put a note
+    // on top of it. /submit no longer tells the visitor about a pending,
+    // unpublished or rejected listing with that name (lib/nameMatch.js), so
+    // this is where it shows up. Worked out here rather than stored, so it
+    // also covers rows added by SQL and stays right after deletes. Built from
+    // the lists already loaded above (rejected: the latest 200).
+    const sameName = new Map();
+    function addAll(list, status) {
+      (list || []).forEach(r => {
+        const key = nameKey(r.name);
+        if (!key) return;
+        if (!sameName.has(key)) sameName.set(key, []);
+        sameName.get(key).push({
+          id: r.id, status, name: r.name, created_at: r.created_at || null,
+          rejected_at: r.rejected_at || null, rejection_reason: r.rejection_reason || null,
+        });
+      });
+    }
+    addAll(pending.rows, 'pending');
+    addAll(published.rows, 'published');
+    if (unpublished.ok) addAll(unpublished.rows, 'unpublished');
+    if (rejected.ok) addAll(rejected.rows, 'rejected');
+    pending.rows.forEach(r => {
+      r.name_matches = (sameName.get(nameKey(r.name)) || []).filter(m => String(m.id) !== String(r.id));
+    });
 
     return res.status(200).json({
       pending:   pending.rows,
