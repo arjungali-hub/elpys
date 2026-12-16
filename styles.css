@@ -512,8 +512,8 @@ header {
 /* ── Card photo (Option C: photo-forward card) ──
    aspect-ratio keeps every card the same height across a row regardless of
    the source image's own dimensions; object-fit: cover crops rather than
-   distorting. .card-photo-fallback fills the same box with the category
-   icon (categoryFallbackIconHtml, supabase-client.js) when there's no
+   distorting. .card-photo-fallback fills the same box with the category's
+   illustration (categoryFallbackIconHtml, supabase-client.js) when there's no
    uploaded cover photo — never a blank box, never a stock photo. */
 .card-photo {
   position: relative;
