@@ -20,7 +20,7 @@ row a wrapping flex box across the top of the photo (side by side when both fit,
 the date on a second line under the category when they don't) and drops the
 per-label left/right positions. No other page uses these classes.
 
-Tests 88/88 (no logic changed). Checked on the Vercel preview in the built-in
+Tests 100/100 after bringing in the latest main (no logic changed). Checked on the Vercel preview in the built-in
 browser at 1280 and 375 wide: all 20 cards measured, no label overlaps another,
 none is cut short, none sticks out of the photo, no sideways scroll. All 4 dated
 cards (every current one has a two-word category) show the date on the second
