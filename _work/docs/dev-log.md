@@ -45,6 +45,57 @@ yes) showed the flag on /admin-approve and the note on /admin-review?id=156
 at 1280 and 375 wide, no sideways scroll, only GETs sent. Not checkable here:
 a real /submit (Turnstile), so the visitor side is covered by the tests only.
 
+## 2026-12-15 — Illustrated pictures for listings with no photo
+
+Branch `default-listing-art`. Krish's request: make the pictures shown when a
+listing has no photo "more colorful", "look really good" and "more detailed".
+They were one orange line icon on a grey box (a leaf, two people, a knife and
+fork, a paw print, sparkles). 9 of the 20 published listings have no photo, so
+this is close to half the cards on the homepage.
+
+`categoryFallbackIconHtml` in supabase-client.js (name kept, so nothing else
+changed shape) now draws a full-colour flat illustration per category, inline
+SVG, no image files, no words:
+- environment (also outdoors/nature/parks): sky, sun, clouds, birds, a snowy
+  mountain, layered hills, evergreens, a trail, flowers, and a sapling being
+  watered from a watering can
+- community: a street of colourful houses and flats under bunting, a street
+  lamp, a bench, five neighbours (mixed skin tones and hair), two of them
+  carrying a box of produce, a child with a heart balloon
+- food (also hunger): a market stall with a scalloped striped awning, a shelf of
+  jars and a plant, a crate of apples/oranges/lemons, a grocery bag with greens
+  and a baguette, cans and a loaf on a gingham cloth
+- animals (also pets): a dog and a cat sitting in a fenced garden, hearts, a
+  butterfly, a ball, a water bowl, paw prints
+- anything else: a soft pattern with the wordmark's sparkle and confetti
+
+Each scene has 3 colour sets and can be mirrored: 6 versions. The listing's slug
+picks one (a hash), so a listing shows the same picture on its card and its own
+page, while listings in one category don't all look the same. Both callers
+(index.html card, opportunities-detail.html cover) now pass `opp.slug`. The first
+category after `_transformRow`'s alphabetical sort still picks the scene, as
+before. The canvas is 400x200 drawn with "slice", so it fills the box like a
+photo: the subject stays inside what the 16:10 card shows (x 40-360) and what
+the listing page's wide cover shows at full width (about y 17-183). Gradient ids
+are numbered per call, because several pictures share a page. Each picture is
+3-16 KB of markup. Comments in styles.css and opportunities-detail.html updated.
+
+Tests: new test/fallback-art.test.js (9): every category draws one complete,
+well-formed SVG with the right box settings; the categories differ; other
+spellings and multi-category tags map correctly; unknown/empty gets the generic
+picture; the same slug always gives the same picture and 40 slugs reach all 6
+versions; ids never clash across pictures and every gradient reference resolves;
+every colour set draws with no missing colours or numbers; no text, scripts,
+links or "Bellevue"; each picture under 24 KB. Full suite 88/88.
+
+Checked by eye: rendered every scene in every colour set first (fixed a watering
+can that read as a handbag, a muddy sun glow, a grey band on the awning, a plant
+hidden under it, and a black dog's eye lost in its fur). Then on the Vercel
+preview in the built-in browser: homepage at 1280 wide and 375 wide (all 9
+photo-less cards show a picture, nothing spills sideways), listing pages at 375
+wide (343x193) and 1440 wide (1016x420), each matching its card. No console
+errors.
+
 ## 2026-12-15 — Privacy policy: say that taken-down listings are kept until deleted
 
 Branch `privacy-unpublished-line`. Krish's yes to the open question from the

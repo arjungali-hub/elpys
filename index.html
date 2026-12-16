@@ -507,7 +507,7 @@
     const photoHtml = opp._coverImageUrl
       ? '<img class="card-photo-img" src="' + safeUrl(photoSrc) + '" alt="' + escHtml(opp.name) + ' cover photo" loading="lazy"' + photoFallback + ' />' +
         (opp._photoCredit ? '<span class="card-photo-credit">Photo: ' + escHtml(opp._photoCredit) + '</span>' : '')
-      : '<span class="card-photo-fallback">' + categoryFallbackIconHtml(opp.tag) + '</span>';
+      : '<span class="card-photo-fallback">' + categoryFallbackIconHtml(opp.tag, opp.slug) + '</span>';
 
     // Condensed single meta line — age plus a short "when", replacing the old
     // Age/When/Where three-row grid. "Where" moved to the detail page only.
