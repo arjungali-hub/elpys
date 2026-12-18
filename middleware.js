@@ -10,7 +10,7 @@
 // /login anyway) before any of that HTML ships, with ?next= so a successful
 // sign-in lands back on the page that was asked for.
 //
-// /admin-feedback and /admin-edit are vercel.json rewrites onto
+// /admin-feedback, /admin-edit and /admin-features are vercel.json rewrites onto
 // admin-approve.html (the page picks its view from the path), so they need
 // the same gate as /admin-approve itself. If a future rewrite adds another
 // alias for a gated page, it needs to go in this matcher too, or it silently
@@ -98,7 +98,7 @@ async function hasValidSession(request) {
 // each as a listing, fail, and 404 the admin surface before the session check
 // ever ran.
 const ADMIN_PATHS = new Set([
-  '/admin-feedback', '/admin-edit', '/admin-approve',
+  '/admin-feedback', '/admin-edit', '/admin-features', '/admin-approve',
   '/admin-review', '/review', '/analytics-review',
 ]);
 
@@ -221,7 +221,7 @@ async function liveSlugs() {
 
 export const config = {
   matcher: [
-    '/admin-feedback', '/admin-edit', '/admin-approve', '/admin-approve.html',
+    '/admin-feedback', '/admin-edit', '/admin-features', '/admin-approve', '/admin-approve.html',
     '/admin-review', '/admin-review.html',
     '/review', '/review.html',
     '/analytics-review', '/analytics-review.html',
@@ -236,7 +236,7 @@ export const config = {
     // "rewrite these to the detail page", this one says "check these are real
     // listings first". A name added to one and not the other either 404s a
     // real page or lets a soft 404 back through.
-    '/:slug((?!(?:api|admin-login|admin-review|admin-feedback|admin-edit|admin-approve|analytics-review|review|login|signup|submit|feedback|how-we-check|map|opportunities-detail|privacy|terms|about|account|index|404|analytics\\.js|api-fetch\\.js|beta-banner\\.js|loading\\.js|middleware\\.js|mini-map\\.js|supabase-auth\\.js|supabase-client\\.js|styles\\.css|robots\\.txt|sitemap\\.xml|favicon\\.ico|logos)$)[^/]+)',
+    '/:slug((?!(?:api|admin-login|admin-review|admin-feedback|admin-edit|admin-features|admin-approve|analytics-review|review|login|signup|submit|feedback|how-we-check|map|opportunities-detail|privacy|terms|about|account|index|404|analytics\\.js|api-fetch\\.js|beta-banner\\.js|loading\\.js|middleware\\.js|mini-map\\.js|supabase-auth\\.js|supabase-client\\.js|styles\\.css|robots\\.txt|sitemap\\.xml|favicon\\.ico|logos)$)[^/]+)',
   ],
 };
 

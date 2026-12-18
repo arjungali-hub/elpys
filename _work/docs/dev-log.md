@@ -7,6 +7,60 @@ lives in the Claude Project itself, not this repo, and is the narrative canonica
 doc) — this file is the raw log a Cowork session pulls from when refreshing that
 doc, not a replacement for it.
 
+## 2026-12-18 — Site switches: search bar and map pin clusters merged, both off
+
+Branch `feature-switches-search-map`. Krish, 2026-12-16 in the Elpys project:
+"also can you merge the branches for search bar and map pin clusters HOWEVER
+they are still off the site. basically, add that on admin, you can toggle on
+or off features like that. That way, all it takes in the future to add those
+is the push of a button." Not merged to main and no database change until
+Krish says yes (merging deploys the live site).
+
+What's in it:
+- `feature/search-bar` and `feature/map-pin-clusters-parked` merged in (their
+  own dev-log entries are below, under 2026-09-30 and 2026-10-04). The three
+  index.html conflicts were resolved by hand: search markup above
+  `.filters-toggle-row`, main's filter row kept, the no-results box after the
+  filters panel.
+- New table `public.site_features` (key, enabled, updated_at), one row per
+  switch, both seeded off. Migration
+  `supabase/migrations/20261218000000_site_features.sql`: RLS on, anon and
+  authenticated can only SELECT. NOT YET APPLIED to production.
+- supabase-client.js `fetchSiteFeatures()`: one request per page, 2.5 s
+  timeout, never rejects. Fails closed: a missing table (the state until the
+  migration runs), a missing row, an error or a timeout all mean off. Only
+  `enabled === true` counts as on.
+- Preview-only override: `?features=search_bar,map_pin_clusters` on a
+  `*.vercel.app` preview address (not elpys.vercel.app) or localhost turns
+  features on without touching the table, which the live site shares. Ignored
+  on www.elpysvolunteering.com, so visitors can't turn anything on.
+- index.html: the search wiring is now `enableSearch()`, called only when the
+  search_bar switch is on. Off: the box and no-results box stay `hidden`,
+  cards get no data-search, "/" and `?q=` do nothing, so the page is what main
+  serves. The cards never wait for the switch answer: if it's already back the
+  bar appears in the same paint as the cards, otherwise it follows.
+- map.html: the markercluster CSS and JS are no longer static tags; they load
+  on demand (same SRI hashes) only when map_pin_clusters is on, and the pins
+  then move into the cluster group. Off: pins go straight on the map exactly
+  as on main and the plugin isn't downloaded. If the plugin fails to load the
+  pins stay unclustered. `liftOutOfClusters` does nothing while off.
+- api/admin.js: `SITE_FEATURES` list (key, label, description); GET returns
+  `features` (null if the table can't be read, without failing the rest);
+  POST `set-feature` {key, enabled} (known key and real boolean only, 404 if
+  no row matched). Still 12 files in api/, extended admin.js rather than
+  adding one.
+- /admin-features: a fourth view of admin-approve.html (rewrite in
+  vercel.json, gated in middleware.js, allowed as ?next= on admin-login,
+  "Site features" link in admin header row 2). One card per switch with a
+  role="switch" button and the state in words; a confirm dialog before every
+  change, since it is live for all visitors on their next page load.
+- test/site-features.test.js: 15 tests (set-feature, GET features, the
+  fail-closed and override behaviour of fetchSiteFeatures). All 115 pass.
+
+Still to do (needs Krish's yes): apply the migration in Supabase, then merge
+to main. With the table missing the live site would still show both off, but
+the switches couldn't be changed.
+
 ## 2026-12-15 — Privacy policy: feedback retention wording made accurate
 
 Branch `privacy-feedback-wording`. Krish said "yes" to fixing the feedback row

@@ -94,7 +94,7 @@
       var u = new URL(raw, location.origin);
       if (u.origin !== location.origin) return '/';
       var path = u.pathname.replace(/\.html$/, '').replace(/\/$/, '');
-      if (/^\/(admin-approve|admin-edit|admin-feedback|review|analytics-review)$/.test(path)) return path;
+      if (/^\/(admin-approve|admin-edit|admin-feedback|admin-features|review|analytics-review)$/.test(path)) return path;
       if (path === '/admin-review' && /^\d+$/.test(u.searchParams.get('id') || '')) return path + '?id=' + u.searchParams.get('id');
     } catch (_) { /* fall through */ }
     return '/';

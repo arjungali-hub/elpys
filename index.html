@@ -139,7 +139,7 @@
 <div class="wrap" style="padding-top: 2rem;">
   <!-- Search (from feature/search-bar). Off unless the "Search bar" switch on
        /admin-features is on: the box stays hidden and nothing below is wired
-       until applySiteFeatures() turns it on. Works together with every
+       until enableSearch() turns it on. Works together with every
        filter; see applyFilters. -->
   <div class="search-bar" id="search-bar" role="search" hidden>
     <label for="search-input" class="sr-only">Search opportunities</label>
@@ -299,6 +299,11 @@
   }
 
   // ── Search ──────────────────────────────────────────────────────────────
+  // Behind the "Search bar" switch on /admin-features (site_features row
+  // search_bar). While it's off, searchEnabled stays false: the box stays
+  // hidden, cards get no data-search, nothing below is wired, "/" does
+  // nothing and ?q= is ignored, so the homepage is exactly as before.
+  //
   // Each card carries data-search: its name, category, descriptions, where
   // and when, normalised (lower case, accents and punctuation removed). A
   // query matches when EVERY word in it starts a word in that text, so
@@ -313,6 +318,7 @@
     return normalizeText(q).split(' ').filter(Boolean).map(w => (w.length > 3 && w.endsWith('s')) ? w.slice(0, -1) : w);
   }
   let currentQuery = [];
+  let searchEnabled = false;
   function searchMatches(card) {
     if (!currentQuery.length) return true;
     const hay = ' ' + (card.dataset.search || '');
@@ -437,7 +443,7 @@
 
     const totalVisible = [...document.querySelectorAll('.card')].filter(c => c.style.display !== 'none').length;
     const noResults = document.getElementById('no-results');
-    if (noResults) {
+    if (noResults && searchEnabled) {
       const anyCards = document.querySelectorAll('.card').length > 0;
       noResults.hidden = !(anyCards && totalVisible === 0);
       const q = document.getElementById('search-input').value.trim();
@@ -506,7 +512,23 @@
   // Search box: filters as you type (lightly debounced), keeps ?q= in the
   // address so a search can be shared or survives a refresh, "/" focuses it
   // from anywhere on the page, Escape clears it.
-  (function wireSearch() {
+  //
+  // Called once, only when the search_bar switch is on (see renderCards).
+  // `opportunities` is the loaded list, so cards already on the page can be
+  // given their data-search if the switch answer arrived after them.
+  function enableSearch(opportunities) {
+    if (searchEnabled) return;
+    searchEnabled = true;
+    const byLink = new Map((opportunities || []).map(o => [safeUrl(o.link), o]));
+    document.querySelectorAll('.card').forEach(card => {
+      if (card.dataset.search !== undefined) return;
+      const a = card.querySelector('.card-name');
+      const opp = a && byLink.get(a.getAttribute('href'));
+      if (opp) card.dataset.search = cardSearchText(opp);
+    });
+    document.getElementById('search-bar').hidden = false;
+    const totalEl = document.getElementById('total-count');
+    if (totalEl) totalEl.setAttribute('aria-live', 'polite');
     const input = document.getElementById('search-input');
     const clear = document.getElementById('search-clear');
     let t = null;
@@ -532,19 +554,17 @@
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return;
       e.preventDefault(); input.focus();
     });
+    // "Clear search and filters" in the no-results box: the search plus
+    // everything the Filters panel's own "Clear filters" resets.
     document.getElementById('reset-all').addEventListener('click', () => {
       input.value = '';
-      currentQuery = [];
-      clear.hidden = true;
-      const ageInput = document.getElementById('age-input'); if (ageInput) ageInput.value = '';
-      document.getElementById('day-select').value = 'all'; currentDayFilter = 'all';
-      const firstTime = document.querySelector('#time-filter-group .filter-btn'); if (firstTime) setTimeFilter('all', firstTime);
-      const firstCat = document.querySelector('#filters .filter-btn'); if (firstCat) filterCards('all', firstCat);
+      clearAllFilters();
       run();
     });
     const initial = new URLSearchParams(location.search).get('q');
     if (initial) { input.value = initial; currentQuery = queryWords(initial); clear.hidden = false; }
-  }());
+    applyFilters();
+  }
 
   function setTimeFilter(val, btn) {
     document.querySelectorAll('#time-filter-group .filter-btn').forEach(b => b.classList.remove('active'));
@@ -571,11 +591,16 @@
   // supabase-client.js). The one deliberate exception is _ageHtml, which
   // supabase-client.js builds with a <span class="age-cond-phrase"> wrapper for
   // the yellow age-condition highlight — its inputs are escaped there instead.
+  // The text a search matches against for one listing (see the Search block).
+  function cardSearchText(opp) {
+    return normalizeText([opp.name, opp.tag, opp._tags, opp.desc, opp._detailDesc, opp._where, opp._when].join(' '));
+  }
+
   function buildCardHtml(opp) {
     const condAttr   = opp._ageCondition ? ' data-age-condition="' + escHtml(opp._ageCondition) + '"' : '';
     const isOneTime  = opp._opportunityType === 'one_time';
     const slots = (opp._slots || []).join(' ');
-    const searchText = normalizeText([opp.name, opp.tag, opp._tags, opp.desc, opp._detailDesc, opp._where, opp._when].join(' '));
+    const searchAttr = searchEnabled ? ' data-search="' + escHtml(cardSearchText(opp)) + '"' : '';
     // Weekday of a one-time event's date, parsed as a plain calendar date
     // (not new Date(iso), which reads it as UTC midnight).
     let eventDay = '';
@@ -607,8 +632,7 @@
 
     return '<div class="card" data-tags="' + escHtml(opp._tags) + '" data-age="' + escHtml(opp._dataAge) + '"' + condAttr +
            (isOneTime ? ' data-onetime="true"' : '') +
-           ' data-slots="' + escHtml(slots) + '" data-event-day="' + escHtml(eventDay) + '"' +
-           ' data-search="' + escHtml(searchText) + '">' +
+           ' data-slots="' + escHtml(slots) + '" data-event-day="' + escHtml(eventDay) + '"' + searchAttr + '>' +
       '<div class="card-photo">' +
         photoHtml +
         '<div class="card-pills">' +
@@ -659,6 +683,15 @@
       return;
     }
 
+    // Site switches (supabase-client.js fetchSiteFeatures; never rejects,
+    // all off on any failure). Fetched alongside the listings, but the cards
+    // never wait for it: if the answer is already here, a switched-on search
+    // bar appears in the same paint as the cards; if not, the cards render
+    // now and the search bar follows when the answer lands. With the switch
+    // off nothing here changes the page.
+    const featuresReady = siteFeaturesNow();
+    if (featuresReady && featuresReady.search_bar) enableSearch(opportunities);
+
     // Build category filter buttons dynamically from live data
     // (categoryOptions, supabase-client.js — the same list the interest
     // checkboxes on /signup and /account use).
@@ -697,11 +730,23 @@
 
     captureOrder();
     applyFilters();
+
+    if (!featuresReady) {
+      fetchSiteFeatures().then(f => { if (f.search_bar) enableSearch(opportunities); });
+    }
   }
+
+  // The switches' answer if it has already arrived, else null.
+  let _siteFeaturesResolved = null;
+  function siteFeaturesNow() { return _siteFeaturesResolved; }
 
   // ── Hero mini-map + card render ───────────────────────────────────────────
 
   document.addEventListener('DOMContentLoaded', () => {
+    // Started first so it runs alongside the listings request; renderCards
+    // uses the answer if it's back by then and never waits for it.
+    fetchSiteFeatures().then(f => { _siteFeaturesResolved = f; });
+
     // Both are async and were previously called bare, so any failure surfaced
     // only as an unhandled rejection. renderCards() reports its own failure in
     // the page; the hero map just stays quietly empty rather than breaking.
