@@ -13,8 +13,8 @@ Branch `feature-switches-search-map`. Krish, 2026-12-16 in the Elpys project:
 "also can you merge the branches for search bar and map pin clusters HOWEVER
 they are still off the site. basically, add that on admin, you can toggle on
 or off features like that. That way, all it takes in the future to add those
-is the push of a button." Not merged to main and no database change until
-Krish says yes (merging deploys the live site).
+is the push of a button." Merged to main and the table added on
+2026-12-19 after Krish's yes (see the end of this entry).
 
 What's in it:
 - `feature/search-bar` and `feature/map-pin-clusters-parked` merged in (their
@@ -25,7 +25,7 @@ What's in it:
 - New table `public.site_features` (key, enabled, updated_at), one row per
   switch, both seeded off. Migration
   `supabase/migrations/20261218000000_site_features.sql`: RLS on, anon and
-  authenticated can only SELECT. NOT YET APPLIED to production.
+  authenticated can only SELECT. Applied to production 2026-12-19.
 - supabase-client.js `fetchSiteFeatures()`: one request per page, 2.5 s
   timeout, never rejects. Fails closed: a missing table (the state until the
   migration runs), a missing row, an error or a timeout all mean off. Only
@@ -57,9 +57,15 @@ What's in it:
 - test/site-features.test.js: 15 tests (set-feature, GET features, the
   fail-closed and override behaviour of fetchSiteFeatures). All 115 pass.
 
-Still to do (needs Krish's yes): apply the migration in Supabase, then merge
-to main. With the table missing the live site would still show both off, but
-the switches couldn't be changed.
+Live 2026-12-19 on Krish's "Go live" in the Claude task thread: migration
+applied in Supabase (both rows enabled = false, anon/authenticated SELECT
+only), then merged to main (ee2cef4) and deployed. Checked on
+www.elpysvolunteering.com after the deploy: homepage shows no search bar and
+20 opportunities, /map shows 20 plain pins even with
+`?features=map_pin_clusters` (override ignored on www), /admin-features
+redirects to /admin-login. Turning a switch on from /admin-features has not
+been tried on the live site yet (needs the admin password). The Elpys
+project does not need to redo this.
 
 ## 2026-12-15 — Privacy policy: feedback retention wording made accurate
 
