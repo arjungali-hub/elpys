@@ -123,6 +123,10 @@ function showModal(opts) {
       // everything up front means the next reshuffle is a few appendChild
       // lines, not a rewrite.
       var feedbackLink = makeAdminLink('Feedback', '/admin-feedback');
+      // On and off switches for features that are built but not shown yet
+      // (search bar, map pin clusters). See the features view in
+      // admin-approve.html and site_features in api/admin.js.
+      var featuresLink = makeAdminLink('Site features', '/admin-features');
       var approveLink  = makeAdminLink('Approve opportunities', '/admin-approve');
 
       // Data review carries a traffic light so the queue and the database's
@@ -276,7 +280,7 @@ function showModal(opts) {
       // ── Row assignment ────────────────────────────────────────────────
       // Row 1: Approve opportunities, Submit an opportunity, Edit
       // opportunities, Log out. Row 2: Data review, Analytics review,
-      // Feedback, Delete unused photos. Both rows use identical
+      // Feedback, Site features, Delete unused photos. Both rows use identical
       // .header-admin-link / .header-logout-btn styling — no size or weight
       // difference between them. Log out is the one element that has stayed
       // in row 1 across every reshuffle of this nav; treat that as fixed
@@ -293,6 +297,7 @@ function showModal(opts) {
       sub.appendChild(reviewLink);
       sub.appendChild(analyticsLink);
       sub.appendChild(feedbackLink);
+      sub.appendChild(featuresLink);
       sub.appendChild(cleanupBtn);
       sub.appendChild(cleanupMsg);
       inner.parentElement.appendChild(sub);

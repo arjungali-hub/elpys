@@ -32,6 +32,30 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+  <style>
+    /* Pin clusters (Leaflet.markercluster), used only while the "Map pin
+       clusters" switch on /admin-features is on; the plugin itself is loaded
+       on demand by loadClusterPlugin(). Its own Default.css (the
+       green/yellow/orange bubbles) is deliberately not loaded; these use the
+       site's tokens and font instead. */
+    .map-cluster { background: none; border: none; }
+    .map-cluster-bubble {
+      display: flex; align-items: center; justify-content: center;
+      width: 100%; height: 100%; box-sizing: border-box;
+      border-radius: 50%;
+      background: var(--accent); color: var(--white);
+      border: 3px solid var(--white);
+      box-shadow: var(--shadow-md), 0 0 0 1px var(--border);
+      font-family: inherit; font-size: 0.875rem; font-weight: 700; line-height: 1;
+    }
+    .map-cluster:hover .map-cluster-bubble { background: #374151; }
+    .map-cluster:focus-visible { outline: none; }
+    .map-cluster:focus-visible .map-cluster-bubble { outline: 3px solid var(--accent); outline-offset: 2px; }
+    .map-cluster-label {
+      position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+      overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+    }
+  </style>
   <script src="analytics.js"></script>
 </head>
 <body>
@@ -129,6 +153,98 @@
     return makeMarkerIcon(big ? 50 : 34, true);
   }
 
+  // ── Pin clusters (behind the "Map pin clusters" switch) ─────────────────
+  // Off (the default, and on any failure): every pin goes straight on the
+  // map exactly as before, and the plugin isn't even downloaded. On: the
+  // plugin is loaded on demand and the pins move into a cluster group.
+  //
+  // Pins that would overlap on screen merge into one numbered bubble; click
+  // (or Enter on) a bubble to zoom in and split it. The radius is about one
+  // pin's width (21px), so only pins that actually overlap merge, and it
+  // stays well under the 34px spacing of the identical-address ring below,
+  // so those pins keep showing side by side rather than as a bubble. Picked
+  // by testing 20/24/30px against the real listings and ~60 mocked ones
+  // (2026-10-04). From zoom CLUSTER_OFF_ZOOM (neighbourhood level) up, every
+  // pin shows on its own.
+  const CLUSTER_RADIUS_PX = 20;
+  const CLUSTER_OFF_ZOOM = 15;
+  const CLUSTER_PLUGIN = {
+    css: { href: 'https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css', integrity: 'sha256-YU3qCpj/P06tdPBJGPax0bm6Q1wltfwjsho5TR4+TYc=' },
+    js:  { src: 'https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js', integrity: 'sha256-Hk4dIpcqOSb0hZjgyvFOP+cEmDXUKKNE/tT542ZbNQg=' },
+  };
+  let clusters = null;          // the cluster group, once switched on
+  const allMarkers = [];        // every pin, so they can be moved into it
+
+  // Resolves true once L.markerClusterGroup exists, false if the plugin
+  // couldn't be loaded (the pins then simply stay unclustered).
+  function loadClusterPlugin() {
+    if (typeof L.markerClusterGroup === 'function') return Promise.resolve(true);
+    return new Promise(resolve => {
+      const link = document.createElement('link');
+      link.rel = 'stylesheet'; link.href = CLUSTER_PLUGIN.css.href;
+      link.integrity = CLUSTER_PLUGIN.css.integrity; link.crossOrigin = '';
+      document.head.appendChild(link);
+      const script = document.createElement('script');
+      script.src = CLUSTER_PLUGIN.js.src;
+      script.integrity = CLUSTER_PLUGIN.js.integrity; script.crossOrigin = '';
+      script.onload = () => resolve(typeof L.markerClusterGroup === 'function');
+      script.onerror = () => resolve(false);
+      document.body.appendChild(script);
+    });
+  }
+
+  // Puts a pin on the map: into the cluster group when clusters are on,
+  // otherwise straight onto the map as before.
+  function addPin(marker) {
+    allMarkers.push(marker);
+    if (clusters) clusters.addLayer(marker); else marker.addTo(map);
+  }
+
+  function enableClusters() {
+    if (clusters || typeof L.markerClusterGroup !== 'function') return;
+    clusters = L.markerClusterGroup({
+      maxClusterRadius: CLUSTER_RADIUS_PX,
+      disableClusteringAtZoom: CLUSTER_OFF_ZOOM,
+      showCoverageOnHover: false,
+      spiderfyOnMaxZoom: false,
+      iconCreateFunction: cluster => {
+        const n = cluster.getChildCount();
+        const size = n < 10 ? 34 : n < 100 ? 40 : 46;
+        // The visible count is hidden from screen readers; the label says what
+        // the bubble is and what it does. Leaflet gives the bubble role="button".
+        return L.divIcon({
+          className: 'map-cluster',
+          iconSize: [size, size],
+          html: '<span class="map-cluster-bubble" aria-hidden="true">' + n + '</span>' +
+                '<span class="map-cluster-label">' + n + ' opportunities, zoom in</span>',
+        });
+      },
+    });
+    // Pins already on the map move into the group, except a selected one,
+    // which stays lifted out (see liftOutOfClusters).
+    const selected = activeOpportunity && activeOpportunity.marker;
+    allMarkers.forEach(m => {
+      if (m === selected) return;
+      map.removeLayer(m);
+      clusters.addLayer(m);
+    });
+    liftedMarker = selected || null;
+    map.addLayer(clusters);
+  }
+
+  // The selected pin is lifted out of the clusters onto the map, so it stays
+  // visible with its popup open however far out the map is (a drawn route
+  // zooms out to fit), and goes back in when something else is selected.
+  // Does nothing while clusters are off.
+  let liftedMarker = null;
+  function liftOutOfClusters(marker) {
+    if (!clusters) return;
+    if (liftedMarker === marker) return;
+    if (liftedMarker) { map.removeLayer(liftedMarker); clusters.addLayer(liftedMarker); }
+    liftedMarker = null;
+    if (marker) { clusters.removeLayer(marker); marker.addTo(map); liftedMarker = marker; }
+  }
+
   let activeItem = null;
   let activeOpportunity = null;
   let routeLayer = null;
@@ -175,6 +291,7 @@
     if (activeItem) activeItem.classList.remove('active');
 
     activeOpportunity = opp;
+    liftOutOfClusters(opp.marker || null);
     if (opp.marker) { opp.marker.setIcon(pinIcon(true)); opp.marker.openPopup(); }
 
     if (!opp.marker) {
@@ -330,6 +447,11 @@
     }
     map.on('zoomend', layoutRepeats);
 
+    // Site switches, fetched alongside the listings (never rejects; all off
+    // on any failure). The pins never wait for it: they go on the map as
+    // usual and only move into clusters if the switch answer says so.
+    const featuresPromise = fetchSiteFeatures();
+
     // The sidebar was simply blank until the fetch resolved.
     Loading.show(sidebar, Loading.rows(5));
 
@@ -383,7 +505,8 @@
       // pin — L.marker at NaN throws.
       if (isFinite(opp.lat) && isFinite(opp.lng)) {
         const at = [opp.lat, opp.lng];
-        opp.marker = L.marker(at, { icon: pinIcon(false) }).addTo(map).bindPopup(popupHtml);
+        opp.marker = L.marker(at, { icon: pinIcon(false) }).bindPopup(popupHtml);
+        addPin(opp.marker);
         const n = ringIndex(opp.lat, opp.lng);
         if (n > 0) repeats.push({ marker: opp.marker, base: L.latLng(at), n });
         bounds.push(at);
@@ -471,6 +594,11 @@
       const selected = opportunities.find(o => opportunitySlug(o) === selectedSlug);
       if (selected) selectOpportunity(selected, selected.listItem);
     }
+
+    featuresPromise
+      .then(f => (f.map_pin_clusters ? loadClusterPlugin() : false))
+      .then(ok => { if (ok) enableClusters(); })
+      .catch(err => console.error('Pin clusters could not be turned on:', err));
   }
 
   initMap().catch(err => {

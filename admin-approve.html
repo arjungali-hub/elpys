@@ -59,6 +59,29 @@
     #submissions-panel { display: none; }
     #published-panel   { display: none; margin-top: 2.75rem; padding-top: 2.75rem; border-top: 1px solid var(--border); }
     #feedback-panel    { display: none; margin-top: 2.75rem; padding-top: 2.75rem; border-top: 1px solid var(--border); }
+    #features-panel    { display: none; }
+
+    /* Site features (/admin-features): one card per switch. The switch is a
+       real button with role="switch"; its state is also written out in words
+       next to it, so it never relies on the knob position or colour alone. */
+    .feature-card { display: flex; align-items: flex-start; gap: 1.25rem; background: var(--bg-primary);
+                    border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 1.1rem 1.4rem;
+                    margin-bottom: 0.75rem; max-width: 860px; }
+    .feature-text { flex: 1; min-width: 0; }
+    .feature-name { display: block; font-size: 1rem; font-weight: 600; letter-spacing: -0.01em; color: var(--text-main); margin-bottom: 0.25rem; }
+    .feature-desc { font-size: 0.875rem; color: var(--text-main); line-height: 1.5; margin: 0 0 0.45rem; }
+    .feature-meta { font-size: 0.8125rem; color: var(--muted); }
+    .feature-state { font-weight: 700; color: var(--text-main); }
+    .feature-msg { display: block; font-size: 0.8125rem; color: var(--text-muted); font-weight: 600; margin-top: 0.4rem; }
+    .feature-switch { flex: none; position: relative; width: 52px; height: 30px; border-radius: 15px; cursor: pointer;
+                      border: 1px solid #6B7280; background: var(--bg-surface); padding: 0; margin-top: 0.15rem;
+                      transition: background-color 0.15s ease, border-color 0.15s ease; }
+    .feature-switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%;
+                             background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,0.3); transition: transform 0.15s ease; }
+    .feature-switch[aria-checked="true"] { background: #15803D; border-color: #15803D; }
+    .feature-switch[aria-checked="true"]::after { transform: translateX(22px); }
+    .feature-switch:focus-visible { outline: 3px solid var(--text-main); outline-offset: 2px; }
+    .feature-switch:disabled { opacity: 0.4; cursor: not-allowed; }
 
     /* Section jump nav — underline tab bar with scroll-spy active state */
 
@@ -208,6 +231,14 @@
   <div id="feedback-list"></div>
 </div>
 
+<div id="features-panel">
+  <div class="section-header">
+    <h2>Site features</h2>
+  </div>
+  <p class="section-note">Features that are built but can stay hidden from visitors. A change takes effect for every visitor the next time they open or refresh the page.</p>
+  <div id="features-list"></div>
+</div>
+
 </div><!-- /wrap -->
 
 <script src="loading.js"></script>
@@ -245,8 +276,9 @@
     });
   }
 
-  // One file, three admin-mode pages: /admin-approve is this file, and
-  // vercel.json rewrites /admin-edit and /admin-feedback onto it. A rewrite
+  // One file, four admin-mode pages: /admin-approve is this file, and
+  // vercel.json rewrites /admin-edit, /admin-feedback and /admin-features
+  // onto it. A rewrite
   // is server-side, so the browser's own address is still the clean path it
   // navigated to — that path is what picks the view. The site header in admin
   // mode carries the links to every other admin page, Log out and Delete
@@ -259,11 +291,13 @@
   const VIEW = {
     '/admin-feedback': 'feedback',
     '/admin-edit':     'edit',
+    '/admin-features': 'features',
   }[location.pathname.replace(/\.html$/, '').replace(/\/$/, '')] || 'confirm';
   document.getElementById('page-subtitle').textContent = {
     confirm:  'Review pending submissions',
     edit:     'Edit published listings',
     feedback: 'Read feedback from visitors',
+    features: 'Turn site features on or off',
   }[VIEW];
 
   // ── Dialogs ────────────────────────────────────────────────────────────────
@@ -332,6 +366,7 @@
     document.getElementById('submissions-panel').style.display = VIEW === 'confirm'  ? 'block' : 'none';
     document.getElementById('published-panel').style.display   = VIEW === 'edit'     ? 'block' : 'none';
     document.getElementById('feedback-panel').style.display    = VIEW === 'feedback' ? 'block' : 'none';
+    document.getElementById('features-panel').style.display    = VIEW === 'features' ? 'block' : 'none';
   }
 
   // ── Sign-in ─────────────────────────────────────────────────────────────────
@@ -361,6 +396,8 @@
     if (pub) Loading.show(pub, Loading.rows(4, 'Loading published listings'));
     var fb = document.getElementById('feedback-list');
     if (fb) Loading.show(fb, Loading.rows(4, 'Loading feedback'));
+    var feat = document.getElementById('features-list');
+    if (feat) Loading.show(feat, Loading.rows(2, 'Loading site features'));
 
     try {
       const res = await ElpysApi.fetch(API, { headers: { 'x-admin-password': _password } });
@@ -380,13 +417,14 @@
         throw new Error([e.error || 'HTTP ' + res.status, e.message].filter(Boolean).join(' — '));
       }
 
-      const { pending, published, feedback, rejected, unpublished } = await res.json();
+      const { pending, published, feedback, rejected, unpublished, features } = await res.json();
       startSessionKeepAlive();
       renderPending(pending);
       renderUnpublished(unpublished);
       renderPublished(published);
       renderRejected(rejected || []);
       renderFeedback(feedback || []);
+      renderFeatures(features);
 
       applyViewVisibility();
     } catch (err) {
@@ -742,6 +780,84 @@
     } catch (err) {
       if (btn) btn.disabled = false;
       notify('Could not delete that feedback', err.message);
+    }
+  }
+
+  // ── Site features ──────────────────────────────────────────────────────────
+  // The switches in api/admin.js SITE_FEATURES, stored in site_features.
+  // `features` is null when the table couldn't be read (not created yet, or
+  // the request failed); the public pages then treat every feature as off.
+
+  function renderFeatures(features) {
+    const list = document.getElementById('features-list');
+    Loading.clear(list);
+    if (!Array.isArray(features)) {
+      list.innerHTML = '<p class="empty-state">The switches couldn\'t be loaded, so they can\'t be changed right now. ' +
+        'If the site_features table hasn\'t been created yet, every feature stays off on the public site until it is.</p>';
+      return;
+    }
+    list.innerHTML = '';
+    features.forEach(f => list.appendChild(buildFeatureCard(f)));
+  }
+
+  function featureMetaHtml(f) {
+    const state = f.enabled ? 'On: visitors see it' : 'Off: hidden from visitors';
+    const when = f.updated_at ? 'Last changed ' + new Date(f.updated_at).toLocaleString() : null;
+    const missing = f.stored ? null : 'Not set up in the database yet, so it can\'t be switched on';
+    return '<span class="feature-state">' + esc(state) + '</span>' +
+      [when, missing].filter(Boolean).map(t => ' · ' + esc(t)).join('');
+  }
+
+  function buildFeatureCard(f) {
+    const card = document.createElement('div');
+    card.className = 'feature-card';
+    card.id = 'feature-' + f.key;
+    const nameId = 'feature-name-' + f.key;
+    card.innerHTML =
+      '<div class="feature-text">' +
+        '<span class="feature-name" id="' + esc(nameId) + '">' + esc(f.label) + '</span>' +
+        '<p class="feature-desc">' + esc(f.description) + '</p>' +
+        '<span class="feature-meta">' + featureMetaHtml(f) + '</span>' +
+        '<span class="feature-msg" role="status"></span>' +
+      '</div>' +
+      '<button type="button" class="feature-switch" role="switch" aria-labelledby="' + esc(nameId) + '"' +
+        ' aria-checked="' + (f.enabled ? 'true' : 'false') + '"' + (f.stored ? '' : ' disabled') + '></button>';
+    card.querySelector('.feature-switch').addEventListener('click', () => handleToggleFeature(f));
+    return card;
+  }
+
+  function handleToggleFeature(f) {
+    const turnOn = !f.enabled;
+    const name = f.label.charAt(0).toLowerCase() + f.label.slice(1);
+    confirmAction(
+      (turnOn ? 'Turn on the ' : 'Turn off the ') + name + '?',
+      turnOn
+        ? 'Every visitor will see it the next time they open or refresh the page. You can turn it off again here at any time.'
+        : 'Visitors will stop seeing it the next time they open or refresh the page. You can turn it back on here at any time.',
+      turnOn ? 'Turn on' : 'Turn off',
+      function () { doToggleFeature(f, turnOn); },
+      false);
+  }
+
+  async function doToggleFeature(f, turnOn) {
+    const card = document.getElementById('feature-' + f.key);
+    const btn = card.querySelector('.feature-switch');
+    const msg = card.querySelector('.feature-msg');
+    btn.disabled = true;
+    msg.textContent = 'Saving…';
+    try {
+      const res = await postAction({ action: 'set-feature', key: f.key, enabled: turnOn });
+      const body = await res.json().catch(() => ({}));
+      if (res.status === 401) { goToAdminLogin(); return; }
+      if (!res.ok || !body.feature) throw new Error([body.error || 'HTTP ' + res.status, body.message].filter(Boolean).join(' — '));
+      const fresh = buildFeatureCard(body.feature);
+      card.replaceWith(fresh);
+      fresh.querySelector('.feature-msg').textContent = 'Saved. ' + f.label + ' is now ' + (body.feature.enabled ? 'on.' : 'off.');
+      fresh.querySelector('.feature-switch').focus();
+    } catch (err) {
+      btn.disabled = false;
+      msg.textContent = '';
+      notify('Could not change ' + f.label, err.message);
     }
   }
 

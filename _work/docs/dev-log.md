@@ -7,6 +7,60 @@ lives in the Claude Project itself, not this repo, and is the narrative canonica
 doc) — this file is the raw log a Cowork session pulls from when refreshing that
 doc, not a replacement for it.
 
+## 2026-12-18 — Site switches: search bar and map pin clusters merged, both off
+
+Branch `feature-switches-search-map`. Krish, 2026-12-16 in the Elpys project:
+"also can you merge the branches for search bar and map pin clusters HOWEVER
+they are still off the site. basically, add that on admin, you can toggle on
+or off features like that. That way, all it takes in the future to add those
+is the push of a button." Not merged to main and no database change until
+Krish says yes (merging deploys the live site).
+
+What's in it:
+- `feature/search-bar` and `feature/map-pin-clusters-parked` merged in (their
+  own dev-log entries are below, under 2026-09-30 and 2026-10-04). The three
+  index.html conflicts were resolved by hand: search markup above
+  `.filters-toggle-row`, main's filter row kept, the no-results box after the
+  filters panel.
+- New table `public.site_features` (key, enabled, updated_at), one row per
+  switch, both seeded off. Migration
+  `supabase/migrations/20261218000000_site_features.sql`: RLS on, anon and
+  authenticated can only SELECT. NOT YET APPLIED to production.
+- supabase-client.js `fetchSiteFeatures()`: one request per page, 2.5 s
+  timeout, never rejects. Fails closed: a missing table (the state until the
+  migration runs), a missing row, an error or a timeout all mean off. Only
+  `enabled === true` counts as on.
+- Preview-only override: `?features=search_bar,map_pin_clusters` on a
+  `*.vercel.app` preview address (not elpys.vercel.app) or localhost turns
+  features on without touching the table, which the live site shares. Ignored
+  on www.elpysvolunteering.com, so visitors can't turn anything on.
+- index.html: the search wiring is now `enableSearch()`, called only when the
+  search_bar switch is on. Off: the box and no-results box stay `hidden`,
+  cards get no data-search, "/" and `?q=` do nothing, so the page is what main
+  serves. The cards never wait for the switch answer: if it's already back the
+  bar appears in the same paint as the cards, otherwise it follows.
+- map.html: the markercluster CSS and JS are no longer static tags; they load
+  on demand (same SRI hashes) only when map_pin_clusters is on, and the pins
+  then move into the cluster group. Off: pins go straight on the map exactly
+  as on main and the plugin isn't downloaded. If the plugin fails to load the
+  pins stay unclustered. `liftOutOfClusters` does nothing while off.
+- api/admin.js: `SITE_FEATURES` list (key, label, description); GET returns
+  `features` (null if the table can't be read, without failing the rest);
+  POST `set-feature` {key, enabled} (known key and real boolean only, 404 if
+  no row matched). Still 12 files in api/, extended admin.js rather than
+  adding one.
+- /admin-features: a fourth view of admin-approve.html (rewrite in
+  vercel.json, gated in middleware.js, allowed as ?next= on admin-login,
+  "Site features" link in admin header row 2). One card per switch with a
+  role="switch" button and the state in words; a confirm dialog before every
+  change, since it is live for all visitors on their next page load.
+- test/site-features.test.js: 15 tests (set-feature, GET features, the
+  fail-closed and override behaviour of fetchSiteFeatures). All 115 pass.
+
+Still to do (needs Krish's yes): apply the migration in Supabase, then merge
+to main. With the table missing the live site would still show both off, but
+the switches couldn't be changed.
+
 ## 2026-12-15 — Privacy policy: feedback retention wording made accurate
 
 Branch `privacy-feedback-wording`. Krish said "yes" to fixing the feedback row
@@ -1673,6 +1727,63 @@ Map pin clustering for /map lives on branch `feature/map-pin-clusters-parked`
 - **Before merging:** merge main into the branch, then re-run its checks
   (listed in the branch's own dev-log entry).
 - Don't delete the branch in the meantime.
+## 2026-10-04 — Map pin clusters (PARKED, not merged)
+
+Built for later: with about 30 or more listings, pins around Bellevue would
+pile on top of each other on /map. This branch merges pins that would
+overlap into a numbered bubble. **It is deliberately not merged**; see the
+"Parked, not merged" entry on main.
+
+**What changed** (`map.html` only):
+- **Leaflet.markercluster 1.5.3**, pinned with SRI. The script and
+  `MarkerCluster.css` (its animations only) come from unpkg, which the CSP
+  allows for both scripts and styles; jsdelivr isn't allowed for styles.
+  The plugin's default green, yellow and orange bubble CSS is not loaded.
+  A small inline `<style>` styles the bubbles with the site's tokens and
+  font instead: `--accent` fill, a white border and count, `--shadow-md`.
+- **When pins merge:** the cluster radius is 20px, about one pin's width
+  (21px), so only pins that actually overlap merge. 24px and 30px were also
+  tested; they merged pins that were merely close. Clustering is off from
+  zoom 15, so every pin shows on its own well before street level.
+  Clicking a bubble, or Enter when it's focused, zooms in to split it.
+- **Accessibility:** each bubble is a focusable `role="button"` (Leaflet's
+  marker keyboard support) named "N opportunities, zoom in". The visible
+  count is hidden from screen readers.
+- **Selection:** the selected listing's pin is lifted out of the clusters
+  onto the map, so it's always visible with its popup open, even when a
+  drawn route zooms the map out. It goes back in when something else is
+  selected. A list click on a listing hidden in a bubble zooms to it and
+  opens its popup.
+- **Unchanged:**
+  - the 34px ring for pins at an identical address (the radius stays
+    under it, so they never merge into a bubble);
+  - one-time event dates in the popup and list;
+  - the phone gestures and two-finger hint;
+  - the route box.
+
+**What was checked** (Chromium, local, with Leaflet and markercluster
+served as the exact npm bytes, which match the SRI hashes):
+- **Real 13 listings at the starting view:** production shows 13 separate
+  pins. This branch shows 9 pins and **2 bubbles of 2**: Bellevue Botanical
+  Garden with Kelsey Creek Farm, and Jubilee REACH with Renewal Food Bank.
+  Their pins are about 12px apart and overlap on production today. As
+  asked, this is reported rather than forced away. One zoom step in leaves
+  one bubble; two steps show all 13.
+- **About 60 mocked listings across the Eastside**, including 6 at the
+  shared "Bellevue, WA" point and one one-time event:
+  - Clusters at zoom 11/12/13/14+: 10/3/1/0.
+  - The list click on a clustered listing zooms in and opens its popup.
+  - The 6 identical-address pins each open their own popup, exactly as on
+    main.
+  - The event date shows in the list and popup.
+  - The route box draws a route and keeps the selected pin and popup.
+  - The bubbles work with keyboard and mouse.
+- **Phone (375px, touch):** one finger scrolls the page and shows the hint,
+  two fingers hide it, and the map doesn't pan, the same as main. There is
+  no sideways scroll.
+- No console errors.
+- **CSP on the preview:** see the report.
+
 ## 2026-10-04 — Homepage cards load a small copy of each cover photo
 
 The homepage downloaded every listing's full cover photo (up to 1.8MB each,
@@ -1923,6 +2034,53 @@ Elpys has many more opportunities; with about 13, the filters already cover
 it. The branch's own dev-log entry describes the feature and its tests.
 When it's time: merge main into the branch, re-test, then merge. Don't
 delete the branch in the meantime.
+
+## 2026-09-30 — Search bar, built and parked on `feature/search-bar` (NOT merged; merge only when there are many more opportunities)
+
+**Status: finished and tested, but deliberately NOT merged.** Krish wants a
+search box ready for when Elpys has many more listings. With about 13, the
+category, day, time and age filters already cover it, so a search box would
+only add clutter. Merge this branch when the listing count makes scrolling
+and filtering tedious. Until then, leave it parked. The branch sits on top of
+main as of `98a562b` (the Day dropdown). Before merging later, merge main
+into it and re-run the checks below. `index.html` and `styles.css` are where
+conflicts would show up.
+
+**What it does:**
+- **Placement:** one search box above the Category filter on the homepage,
+  labelled for screen readers ("Search opportunities"). The result count is
+  announced (`aria-live`).
+- **What it searches:** each card's name, categories, card description, full
+  description, where and when. The text is normalised, so it's
+  case-insensitive, accents are ignored ("cafe" finds "Café") and
+  punctuation is ignored.
+- **Matching:** every word in the query must start a word in that text, so
+  word order doesn't matter ("bank food" finds Renewal Food Bank) and
+  prefixes match ("garden" finds "gardens"). A trailing "s" on a query word
+  is ignored ("animals" finds "animal").
+- **Works with every filter:** it's one more condition in `applyFilters`.
+  For example, "garden" + Monday gives nothing, and "garden" + Tuesday gives
+  Botanical Garden.
+- **Controls:**
+  - It filters as you type (120ms debounce), and Enter applies immediately.
+  - The query is kept in the address (`?q=`), so a search can be shared and
+    survives a refresh.
+  - "/" focuses the box from anywhere on the page, unless you're already
+    typing in a field.
+  - Escape and the × button both clear it.
+- **No results:** a "No opportunities match '…'" box offers **Clear search
+  and filters**, which resets the search, category, day, time and age.
+
+**Checked** in local Chromium with mocked listings:
+- Ten queries each returned exactly the expected listings, including
+  case, plural, word order, accents, category and phrase searches.
+- An empty query shows everything.
+- The no-results box appears, and its reset restores everything and removes
+  `?q=`.
+- Search combines correctly with the Day filter.
+- Opening `?q=farm` pre-fills the box and filters.
+- "/", Escape and × all work.
+- No sideways scroll at 375px, and no page errors.
 
 ## 2026-09-30 — Homepage: pick a specific day, matched against each listing's real schedule
 

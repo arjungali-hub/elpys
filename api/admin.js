@@ -36,11 +36,39 @@ function pacificDateIso() {
   } catch (_) { return new Date().toISOString().slice(0, 10); }
 }
 
+// Site switches: features that are built but stay off the public site until
+// someone turns them on at /admin-features. Stored in the site_features table
+// (supabase/migrations/20261218000000_site_features.sql), one row per key,
+// read by the public pages through supabase-client.js fetchSiteFeatures()
+// (keys must match its SITE_FEATURE_KEYS). Only keys listed here can be
+// changed; the label and description are what the admin page shows.
+const SITE_FEATURES = [
+  { key: 'search_bar',       label: 'Search bar',
+    description: 'A search box above the filters on the homepage. Matches listing names, categories, descriptions and places as you type.' },
+  { key: 'map_pin_clusters', label: 'Map pin clusters',
+    description: 'On the map page, pins that overlap merge into one numbered bubble; clicking it zooms in and splits it.' },
+];
+const SITE_FEATURE_KEYS = new Set(SITE_FEATURES.map(f => f.key));
+
 function supabaseHeaders(extra) {
   return Object.assign({
     apikey:        SUPABASE_KEY,
     Authorization: 'Bearer ' + SUPABASE_KEY,
   }, extra);
+}
+
+// Every switch in SITE_FEATURES, in that order, with its stored state.
+function siteFeatureList(rows) {
+  const byKey = new Map((rows || []).filter(r => r && typeof r.key === 'string').map(r => [r.key, r]));
+  return SITE_FEATURES.map(f => {
+    const row = byKey.get(f.key);
+    return {
+      key: f.key, label: f.label, description: f.description,
+      enabled: !!(row && row.enabled === true),
+      updated_at: (row && row.updated_at) || null,
+      stored: !!row,
+    };
+  });
 }
 
 module.exports = async function handler(req, res) {
@@ -63,9 +91,9 @@ module.exports = async function handler(req, res) {
     // A paused or unreachable Supabase project makes fetch reject outright,
     // which is the case this whole path exists for — unhandled, it produced a
     // bodyless 500 and the panel had nothing to show.
-    let pendingRes, publishedRes, feedbackRes, rejectedRes, unpublishedRes;
+    let pendingRes, publishedRes, feedbackRes, rejectedRes, unpublishedRes, featuresRes;
     try {
-      [pendingRes, publishedRes, feedbackRes, rejectedRes, unpublishedRes] = await Promise.all([
+      [pendingRes, publishedRes, feedbackRes, rejectedRes, unpublishedRes, featuresRes] = await Promise.all([
         fetch(SUPABASE_URL + 'Opportunities?status=eq.pending&select=*&order=created_at.asc',  { headers: supabaseHeaders() }),
         fetch(SUPABASE_URL + 'Opportunities?status=eq.published&select=*&order=name.asc', { headers: supabaseHeaders() }),
         fetch(SUPABASE_URL + 'Feedback?select=*&order=created_at.desc&limit=200', { headers: supabaseHeaders() }),
@@ -78,6 +106,11 @@ module.exports = async function handler(req, res) {
         // rows, because admin-review shows and edits them.
         fetch(SUPABASE_URL + 'Opportunities?status=eq.unpublished&select=*&order=name.asc&limit=500',
               { headers: supabaseHeaders() }),
+        // The site switches, for the /admin-features view. A side panel like
+        // feedback: if this one request fails on its own it must not take the
+        // queue down with it, hence its own catch.
+        fetch(SUPABASE_URL + 'site_features?select=key,enabled,updated_at', { headers: supabaseHeaders() })
+          .catch(err => { console.error('Admin GET could not load site_features:', err); return null; }),
       ]);
     } catch (err) {
       console.error('Admin GET could not reach Supabase:', err && err.stack ? err.stack : err);
@@ -100,12 +133,13 @@ module.exports = async function handler(req, res) {
       return { ok: true, rows: parsed };
     }
 
-    const [pending, published, feedback, rejected, unpublished] = await Promise.all([
+    const [pending, published, feedback, rejected, unpublished, featureRows] = await Promise.all([
       rows(pendingRes,     'pending'),
       rows(publishedRes,   'published'),
       rows(feedbackRes,    'feedback'),
       rows(rejectedRes,    'rejected'),
       rows(unpublishedRes, 'unpublished'),
+      featuresRes ? rows(featuresRes, 'site_features') : { ok: false, status: 0, message: null },
     ]);
 
     // Feedback and the rejected list are side panels — losing either should
@@ -153,12 +187,67 @@ module.exports = async function handler(req, res) {
       // null (not []) when the query failed, so the page can say it couldn't
       // load rather than show "no unpublished listings".
       unpublished: unpublished.ok ? unpublished.rows : null,
+      // Every known switch with its stored state; a key with no row counts as
+      // off, the same way the public pages read it. null when the table
+      // couldn't be read (e.g. not created yet), so the page can say so
+      // rather than show switches it can't change.
+      features: featureRows.ok ? siteFeatureList(featureRows.rows) : null,
     });
   }
 
   // ── POST — act on a row ─────────────────────────────────────────────────────
   if (req.method === 'POST') {
     const { action, id } = req.body || {};
+
+    // Turn one site switch on or off. Keyed by feature, not by a listing id,
+    // so it comes before the id check below. The change is live on the
+    // public site as soon as this returns (pages read the table on load).
+    if (action === 'set-feature') {
+      const { key, enabled } = req.body;
+      if (typeof key !== 'string' || !SITE_FEATURE_KEYS.has(key)) {
+        return res.status(400).json({ error: 'Unknown feature.' });
+      }
+      if (typeof enabled !== 'boolean') {
+        return res.status(400).json({ error: 'enabled must be true or false.' });
+      }
+      let r;
+      try {
+        r = await fetch(
+          SUPABASE_URL + 'site_features?key=eq.' + encodeURIComponent(key),
+          {
+            method: 'PATCH',
+            headers: supabaseHeaders({ 'Content-Type': 'application/json', Prefer: 'return=representation' }),
+            body: JSON.stringify({ enabled, updated_at: new Date().toISOString() }),
+          }
+        );
+      } catch (err) {
+        console.error('Admin set-feature could not reach Supabase:', err);
+        return res.status(502).json({ error: 'Could not reach the database.' });
+      }
+      const text = await r.text().catch(() => '');
+      let parsed = null;
+      try { parsed = JSON.parse(text); } catch (_) { /* leave raw */ }
+      if (!r.ok) {
+        console.error('Admin set-feature failed:', r.status, text.slice(0, 500));
+        return res.status(r.status).json({
+          error:   'Save failed.',
+          message: (parsed && parsed.message) || text.slice(0, 500) || null,
+        });
+      }
+      // PATCH answers 200 with [] when no row matched, which would look like
+      // success while the public site stays unchanged.
+      if (!Array.isArray(parsed) || parsed.length === 0) {
+        return res.status(404).json({
+          error: 'Nothing was saved: the switches table has no row for ' + key + '.',
+        });
+      }
+      const row = parsed[0];
+      return res.status(200).json({
+        ok: true,
+        feature: siteFeatureList([row]).find(f => f.key === key),
+      });
+    }
+
     if (!id) return res.status(400).json({ error: 'Missing id' });
 
     // PATCH with return=minimal answers 204 even when the filter matched no
@@ -578,3 +667,5 @@ module.exports = async function handler(req, res) {
 
   return res.status(405).json({ error: 'Method not allowed' });
 };
+
+module.exports.SITE_FEATURES = SITE_FEATURES;

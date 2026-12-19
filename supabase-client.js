@@ -128,6 +128,85 @@ async function _fetchOpportunitiesUncached() {
   return rows.map(_transformRow);
 }
 
+// ── Site features (admin on/off switches) ────────────────────────────────────
+//
+// Finished features that are switched off until Krish turns them on at
+// /admin-features. The switches live in the site_features table (one row per
+// feature, `enabled` true or false; see
+// supabase/migrations/20261218000000_site_features.sql), which anyone can
+// read and only api/admin.js can change.
+//
+// FAILS CLOSED, always: a missing table, a network error, a slow answer, a
+// row that's absent or anything other than `enabled: true` all mean OFF. So
+// with every switch off - and in every failure - the site behaves exactly as
+// it did before these features existed. This never rejects.
+//
+// Keys are the same strings as api/admin.js's SITE_FEATURES.
+const SITE_FEATURE_KEYS = ['search_bar', 'map_pin_clusters'];
+const SITE_FEATURES_TIMEOUT_MS = 2500;
+let _featuresPromise = null;
+
+function _allFeaturesOff() {
+  const off = {};
+  SITE_FEATURE_KEYS.forEach(k => { off[k] = false; });
+  return off;
+}
+
+// Preview-only override, for trying a feature on a Vercel preview without
+// touching the switches (which the live site reads too): add
+// ?features=search_bar,map_pin_clusters to a preview address. Ignored on the
+// real site - www.elpysvolunteering.com, and elpys.vercel.app (which only
+// redirects there) - so a visitor can't turn anything on.
+function _previewFeatureOverride() {
+  try {
+    const host = location.hostname;
+    const isPreview = (host.endsWith('.vercel.app') && host !== 'elpys.vercel.app') ||
+                      host === 'localhost' || host === '127.0.0.1';
+    if (!isPreview) return null;
+    const raw = new URLSearchParams(location.search).get('features');
+    if (raw === null) return null;
+    const on = raw.split(',').map(s => s.trim());
+    const flags = _allFeaturesOff();
+    SITE_FEATURE_KEYS.forEach(k => { flags[k] = on.includes(k); });
+    return flags;
+  } catch (_) { return null; }
+}
+
+async function _fetchSiteFeaturesUncached() {
+  const override = _previewFeatureOverride();
+  if (override) return override;
+
+  const flags = _allFeaturesOff();
+  let timer = null;
+  try {
+    const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    if (ctrl) timer = setTimeout(() => ctrl.abort(), SITE_FEATURES_TIMEOUT_MS);
+    const res = await fetch(SUPABASE_URL + 'site_features?select=key,enabled', {
+      headers: { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + SUPABASE_ANON_KEY },
+      signal: ctrl ? ctrl.signal : undefined,
+    });
+    if (!res.ok) return flags;
+    const rows = await res.json();
+    if (!Array.isArray(rows)) return flags;
+    rows.forEach(r => {
+      if (r && SITE_FEATURE_KEYS.includes(r.key)) flags[r.key] = r.enabled === true;
+    });
+    return flags;
+  } catch (_) {
+    return _allFeaturesOff();
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+// Resolves to { search_bar: bool, map_pin_clusters: bool }. One request per
+// page, shared by every caller (same in-flight-promise cache as
+// fetchOpportunities).
+function fetchSiteFeatures() {
+  if (!_featuresPromise) _featuresPromise = _fetchSiteFeaturesUncached();
+  return _featuresPromise;
+}
+
 // The Bellevue calendar day as YYYY-MM-DD - must match middleware.js's
 // pacificToday() and api/sitemap.js's todayIso() exactly, or a card shows for a
 // listing whose own URL 404s. Pinned to Pacific rather than the viewer's clock
