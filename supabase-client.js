@@ -105,6 +105,40 @@ async function fetchOpportunities() {
   return _oppPromise;
 }
 
+// One listing by slug, asked fresh: same filters and columns as the full list,
+// on its own URL and with `cache: 'no-store'`, so a stored copy of the full
+// list can't answer it. (No cache-busting query parameter: PostgREST reads any
+// unknown parameter as a column filter and rejects the request.) Resolves to the transformed row, or null when
+// the database says there is no such live listing. Rejects on a network or
+// HTTP error, so a caller can tell "not there" apart from "couldn't ask".
+//
+// The listing page calls this before it declares a slug "not found" (and adds
+// noindex). The full list is one URL shared by every page for a whole day,
+// which makes it exactly the kind of request a crawler's renderer keeps a copy
+// of. Google's renderer read "Opportunity not found" + noindex on two live,
+// published listings (crawled 2026-12-16, both published the evening before)
+// while a live test of the same URLs passed: a list that was missing a row it
+// should have had. A second, uncacheable question costs one small request on
+// a page that is about to say "not found" anyway, and only then.
+async function fetchOpportunityBySlug(slug) {
+  const res = await fetch(
+    SUPABASE_URL + 'Opportunities?status=eq.published&select=' + PUBLIC_COLUMNS +
+    '&slug=eq.' + encodeURIComponent(slug) +
+    '&or=(opportunity_type.eq.recurring,event_date.gte.' + _todayIso() + ')' +
+    '&limit=1',
+    {
+      cache: 'no-store',
+      headers: {
+        apikey:        SUPABASE_ANON_KEY,
+        Authorization: 'Bearer ' + SUPABASE_ANON_KEY
+      }
+    }
+  );
+  if (!res.ok) throw new Error('Could not load opportunity (' + res.status + ')');
+  const rows = await res.json();
+  return Array.isArray(rows) && rows.length ? _transformRow(rows[0]) : null;
+}
+
 async function _fetchOpportunitiesUncached() {
 
   // "recurring rows, OR one-time rows whose date hasn't passed" — a published

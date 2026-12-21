@@ -19,6 +19,66 @@ The header wordmark is lowercase "elpys" with no text-transform, so Google's
 capitals don't come from it. Google picks up the new title on its next crawl.
 All 115 tests pass.
 
+## 2026-12-21 — Listing pages: no more "noindex" from an out-of-date list
+
+Branch `claude/project-thread-7dc37i`. Krish asked (2026-12-20) for a
+review of every "not indexed" reason in Search Console.
+
+**What Google reported.** "Excluded by 'noindex' tag" on two live, published
+listings, /kirkland-second-saturday-park-volunteers and
+/kirkland-mlk-jr-day-of-service-park-stewardship (crawled 2026-12-16, both
+published the evening before). URL Inspection showed the crawl saw noindex
+and a canonical of /opportunities-detail, but a live test of the same URL on
+2026-12-20 passed. That combination is exactly what the page does when its
+listing list comes back without the slug: "Opportunity not found" adds
+noindex and leaves the template's canonical in place. Reproduced locally
+(Playwright, mocked Supabase) on main: list missing the row → noindex +
+canonical /opportunities-detail. Most likely cause: the full list is one URL
+shared by every page for the day, and Google's renderer used a stored copy
+from before the listings were published. That part is a strong guess, not
+proven.
+
+**Changes:**
+- `supabase-client.js`: new `fetchOpportunityBySlug(slug)`. Same filters and
+  columns as the full list, one slug, `cache: 'no-store'`. Resolves the row
+  or null, rejects on error. No cache-busting query parameter: PostgREST
+  treats unknown parameters as column filters and rejects the request.
+- `opportunities-detail.html`: when the slug isn't in the list, ask
+  `fetchOpportunityBySlug` before saying "not found". Found → render it.
+  Not found → "Opportunity not found" + noindex, as before. Lookup error →
+  "could not be loaded", no noindex (same rule as the load-failure path).
+- `opportunities-detail.html`: removed the static canonical and og:url (they
+  named the template, /opportunities-detail). New `setSelfCanonical(slug)`
+  runs synchronously in the first inline `<head>` script and creates both for
+  the listing's own URL, so they are right even if a renderer stops early.
+  `setListingMeta` calls it again. The load-failure path no longer sets them
+  by hand. Link previews (no JS) now see no og:url and use the shared URL,
+  instead of being told the page is /opportunities-detail.
+
+**Checked:** 115/115 tests pass. Playwright against a local copy with mocked
+Supabase, four cases: list has it (renders, 0 extra requests); list stale but
+database has it (renders, no noindex, canonical = self); truly gone
+(noindex); list stale + lookup error (error box, no noindex). Canonical is
+already the self URL at DOMContentLoaded in all four. The real single-slug
+query run against production Supabase from the live site: 200 with 1 row for
+a live listing, 0 rows for an unpublished one.
+
+**Other Search Console reasons reviewed, no code change needed:**
+- Page with redirect (3): bare domain / http versions redirecting to www.
+  Correct.
+- Not found (404): `https://www.elpysvolunteering.com/>`, a junk URL Google
+  pulled from a string in supabase-client.js. Correct to 404.
+- Blocked by robots.txt: /login. Intended.
+- Duplicate, Google chose different canonical: /about and /feedback, last
+  crawled Nov 14 (domain-move day); Google picked elpys.vercel.app/about.
+  That address now 301s to the right page, so it clears on recrawl.
+- Soft 404: /sophia-way, crawled Nov 28 (fix validation already running).
+- Discovered, not indexed (4 listings): Google knows them but hasn't crawled
+  yet. Normal for a new site.
+- Noindex on /redmond-lights-kick-off-event-volunteer and
+  /prepare-a-hot-meal-the-sophia-way: both are gone/unpublished and now 404.
+  Correct.
+
 ## 2026-12-18 — Site switches: search bar and map pin clusters merged, both off
 
 Branch `feature-switches-search-map`. Krish, 2026-12-16 in the Elpys project:
