@@ -9,13 +9,18 @@
        every one of them must be updated together (grep for
        "seo:generated"). Server-side URLs come from lib/siteUrl.js. -->
   <meta name="description" content="Full details for a verified teen volunteer opportunity: what you'd do, when, where, and the exact steps to sign up.">
-  <link rel="canonical" href="https://www.elpysvolunteering.com/opportunities-detail">
+  <!-- No static canonical or og:url on this template, on purpose. Every
+       listing URL is served by this one file, so a hard-coded value names the
+       template, not the listing: a crawler that read it before the script
+       below replaced it was told every listing is a copy of
+       /opportunities-detail. The canonical and og:url are added by
+       setSelfCanonical() in the first inline script, before anything waits on
+       the network; without one, a link preview uses the URL that was shared. -->
   <meta name="theme-color" content="#111827">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Elpys">
   <meta property="og:title" content="Volunteer opportunity — Elpys">
   <meta property="og:description" content="Full details for a verified teen volunteer opportunity: what you'd do, when, where, and the exact steps to sign up.">
-  <meta property="og:url" content="https://www.elpysvolunteering.com/opportunities-detail">
   <meta property="og:image" content="https://www.elpysvolunteering.com/logos/elpys-og.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
@@ -57,6 +62,32 @@
       }
       return new URLSearchParams(window.location.search).get('slug');
     }
+
+    // Canonical and og:url for this listing's own clean URL. Runs right here,
+    // synchronously in <head>, so they are correct even if a renderer stops
+    // before the listing request comes back; setListingMeta() calls it again
+    // once the row is known. Creates the tags (the template ships without
+    // them, see the comment above the og tags). /opportunities-detail with no
+    // slug gets none, and is noindexed by setPlaceholder() anyway.
+    function setSelfCanonical(slug) {
+      if (!slug) return;
+      var url = 'https://www.elpysvolunteering.com/' + encodeURIComponent(slug);
+      var link = document.head.querySelector('link[rel="canonical"]');
+      if (!link) {
+        link = document.createElement('link');
+        link.rel = 'canonical';
+        document.head.appendChild(link);
+      }
+      link.setAttribute('href', url);
+      var og = document.head.querySelector('meta[property="og:url"]');
+      if (!og) {
+        og = document.createElement('meta');
+        og.setAttribute('property', 'og:url');
+        document.head.appendChild(og);
+      }
+      og.setAttribute('content', url);
+    }
+    setSelfCanonical(listingSlugFromUrl());
 
     // Cover and gallery photos are served through Vercel's image resizer
     // (/_vercel/image, configured under "images" in vercel.json) instead of
@@ -288,8 +319,7 @@
     setMeta('meta[name="twitter:title"]', 'content', title);
     setMeta('meta[name="twitter:description"]', 'content', desc);
 
-    const canonical = document.head.querySelector('link[rel="canonical"]');
-    if (canonical) canonical.setAttribute('href', url);
+    setSelfCanonical(slug);
   }
 
   // ── Lightbox ──────────────────────────────────────────────────────────────
@@ -378,28 +408,43 @@
         all = await fetchOpportunities();
       } catch (e2) {
         console.warn('Opportunity could not be loaded after a retry:', e2 && e2.message ? e2.message : e2);
-        // The static <head> canonical points at /opportunities-detail. Left
-        // there, a crawler hitting this blip on /sophia-way would read "this
-        // URL is a copy of /opportunities-detail", which drops it from search
-        // just as surely as a noindex. Point it at this URL instead: an
-        // unknown slug has normally already been 404'd by middleware.js.
-        const selfUrl = 'https://www.elpysvolunteering.com/' + encodeURIComponent(slug);
-        const canonicalEl = document.head.querySelector('link[rel="canonical"]');
-        if (canonicalEl) canonicalEl.setAttribute('href', selfUrl);
-        const ogUrlEl = document.head.querySelector('meta[property="og:url"]');
-        if (ogUrlEl) ogUrlEl.setAttribute('content', selfUrl);
+        // The canonical and og:url already point at this URL (set in <head>
+        // the moment the page starts, see setSelfCanonical), so a crawler
+        // hitting this blip doesn't read the page as a copy of anything else.
         setPlaceholder('This opportunity could not be loaded',
           'Something went wrong reaching our database. Please refresh in a moment.',
           { noindex: false });
         return;
       }
     }
-    const opp = all.find(o => o.slug === slug);
+    let opp = all.find(o => o.slug === slug);
 
+    // Not in the list: ask the database about this one slug, fresh, before
+    // saying "not found". "Not found" adds noindex, and a list that is merely
+    // out of date (a stored copy in a crawler's renderer, most likely) must
+    // not tell Google to drop a live listing - see fetchOpportunityBySlug() in
+    // supabase-client.js. middleware.js has normally 404'd a truly unknown
+    // slug before this page was ever served, so reaching here usually means
+    // the listing IS live.
     if (!opp) {
-      setPlaceholder('Opportunity not found',
-        'It may have been removed, or the link may be out of date.');
-      return;
+      let fresh;
+      try {
+        fresh = await fetchOpportunityBySlug(slug);
+      } catch (e) {
+        // Couldn't ask. Same rule as the load failure above: an error is not
+        // evidence the listing is gone, so no noindex.
+        console.warn('Opportunity lookup failed:', e && e.message ? e.message : e);
+        setPlaceholder('This opportunity could not be loaded',
+          'Something went wrong reaching our database. Please refresh in a moment.',
+          { noindex: false });
+        return;
+      }
+      if (!fresh) {
+        setPlaceholder('Opportunity not found',
+          'It may have been removed, or the link may be out of date.');
+        return;
+      }
+      opp = fresh;
     }
 
     // Update page title
