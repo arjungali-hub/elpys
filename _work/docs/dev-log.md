@@ -7,6 +7,18 @@ lives in the Claude Project itself, not this repo, and is the narrative canonica
 doc) — this file is the raw log a Cowork session pulls from when refreshing that
 doc, not a replacement for it.
 
+## 2026-12-21 — Homepage title: "Elpys" → "Elpys — Verified volunteer opportunities for teens"
+
+Krish, 2026-12-21, after seeing Google show the homepage as "ELPYS
+Volunteering": "Change the title". The homepage `<title>` was just "Elpys",
+which Google treats as too short and rewrites from other text. index.html only:
+`<title>`, `og:title` and `twitter:title` now all read "Elpys — Verified
+volunteer opportunities for teens" (52 characters, the meta description's own
+wording). No other page, the meta description or the header wordmark changed.
+The header wordmark is lowercase "elpys" with no text-transform, so Google's
+capitals don't come from it. Google picks up the new title on its next crawl.
+All 115 tests pass.
+
 ## 2026-12-18 — Site switches: search bar and map pin clusters merged, both off
 
 Branch `feature-switches-search-map`. Krish, 2026-12-16 in the Elpys project:
