@@ -7,6 +7,46 @@ lives in the Claude Project itself, not this repo, and is the narrative canonica
 doc) — this file is the raw log a Cowork session pulls from when refreshing that
 doc, not a replacement for it.
 
+## 2026-12-28 — Elpys installs properly on phones, with instructions
+
+Branch `claude/project-thread-h83c8j`. Krish's request: make it easier to get
+Elpys as a phone app, find out if Android works, add instructions, and replace
+the "E on grey" icon.
+
+**Cause:** the site had no web app manifest and no PNG icon, only an SVG
+favicon, which iPhones don't use for the home screen, so iOS made up a letter
+tile. Android had no manifest to install from.
+
+**Changes:**
+- `logos/elpys.webmanifest` (standalone, starts at `/`) plus PNG icons, the
+  torch on the logo's cream: 180 for iPhone, 192 and 512 for Android, and
+  "maskable" versions with more margin for round Android icons. It sits in
+  `logos/` because that is already excluded from the listing catch-all.
+- Manifest, `apple-touch-icon` and app-name tags on all 14 public pages, not
+  the admin pages. Root-relative paths.
+- New page `/install`: steps for iPhone Safari, iPhone Chrome, Android Chrome
+  and Samsung's browser. Opens the set matching the visitor's phone (all open
+  without JS), warns inside Instagram/TikTok/Snapchat-type browsers, and shows
+  an "Install Elpys" button when the browser offers one (`beforeinstallprompt`).
+  Safari never does, so iPhones always need the manual steps.
+- Links: "Get the app" in every footer; "Add Elpys to your home screen" in the
+  homepage hero on touch devices only, hidden inside the installed app.
+- `/install` added to the reserved names in `vercel.json` and `middleware.js`
+  (must match) and to the sitemap.
+
+**Deliberately not added:** a service worker. Chrome no longer needs one to
+install from its menu, and one could serve stale pages. So no offline use.
+
+**Step wording checked against** Apple's iPhone guide (iOS 27) and Google's
+Chrome help for Android and iPhone on 2026-12-28. The Samsung steps come from
+third-party guides.
+
+**Tests:** new `test/install.test.js`. Chromium reports no manifest or
+installability errors. Not tested on a physical phone.
+
+**Note:** icons already on someone's home screen don't change on iPhone; they
+have to delete Elpys and add it again.
+
 ## 2026-12-28 — Listing pages no longer wait on a slow database
 
 Branch `claude/project-thread-1k6qwm`. Merged (PR 3) and live

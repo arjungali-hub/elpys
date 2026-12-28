@@ -1,0 +1,19 @@
+{
+  "id": "/",
+  "name": "Elpys",
+  "short_name": "Elpys",
+  "description": "Verified volunteer opportunities for teens.",
+  "lang": "en-US",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#faf6ee",
+  "theme_color": "#111827",
+  "categories": ["education", "lifestyle"],
+  "icons": [
+    { "src": "/logos/elpys-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/logos/elpys-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/logos/elpys-icon-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "/logos/elpys-icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

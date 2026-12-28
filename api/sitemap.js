@@ -31,6 +31,7 @@ const STATIC_PAGES = [
   { loc: '/map',           changefreq: 'daily',   priority: '0.9' },
   { loc: '/about',         changefreq: 'monthly', priority: '0.7' },
   { loc: '/how-we-check',  changefreq: 'monthly', priority: '0.7' },
+  { loc: '/install',       changefreq: 'yearly',  priority: '0.5' },
   { loc: '/submit',        changefreq: 'monthly', priority: '0.6' },
   { loc: '/feedback',      changefreq: 'yearly',  priority: '0.3' },
   { loc: '/privacy',       changefreq: 'yearly',  priority: '0.3' },

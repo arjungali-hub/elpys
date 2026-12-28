@@ -967,6 +967,23 @@ header {
 }
 .filters-panel-actions[hidden] { display: none; }
 
+/* Homepage pointer to /install. Phones and tablets only (a touch screen as the
+   main input), and gone once Elpys is already open as an installed app. */
+.hero-install-link { display: none; }
+@media (hover: none) and (pointer: coarse) {
+  .hero-install-link {
+    display: inline-block;
+    margin-top: 0.75rem;
+    padding: 0.35rem 0;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    text-underline-offset: 3px;
+  }
+}
+@media (display-mode: standalone) {
+  .hero-install-link { display: none; }
+}
+
 /* ── Footer ── */
 footer {
   border-top: 1px solid var(--border);
