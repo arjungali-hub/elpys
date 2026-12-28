@@ -95,13 +95,6 @@ async function fetchSlugs(signal) {
 async function sendSlugs(res) {
   const startedAt = Date.now();
   try {
-    // TEMP preview outage drill, reverted before merge: minutes x5-x6 of every
-    // ten hang, x7-x9 fail at once.
-    if (process.env.VERCEL_ENV === 'preview') {
-      const m = Math.floor(Date.now() / 60000) % 10;
-      if (m === 5 || m === 6) await new Promise((_, no) => setTimeout(() => no(new Error('drill: timed out')), 4000));
-      if (m >= 7) throw new Error('drill: Supabase down');
-    }
     const slugs = (await fetchSlugs(AbortSignal.timeout(4000))).map(row => row.slug);
     if (!slugs.length) throw new Error('Supabase returned no live listings');
     res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=60, stale-while-revalidate=86400, stale-if-error=86400');
