@@ -79,6 +79,64 @@ shows "No opportunity specified"; /admin-approve, /admin-features,
 /admin-review, /review and /analytics-review end up on /admin-login signed out;
 the matcher can't match /api/* (tested).
 
+## 2026-12-28 — Listing pages arrive with their listing in the HTML
+
+Branch `claude/project-thread-7dc37i`. Krish, 2026-12-28: find out why
+/sophia-way and /kirkland-second-saturday-park-volunteers were treated as empty
+pages and fix them.
+
+**What Search Console showed.** Both "Soft 404", both last crawled
+2026-12-21 around 11:00 Pacific (the priority recrawls requested that day,
+after the 12-21 fix was live). Canonical = their own URL, indexing allowed,
+no noindex, so Google rendered the page and saw no listing: with the 12-21
+code that's the "This opportunity could not be loaded" box, which only shows
+when the browser-side Supabase request fails (or, with a stale cached copy of
+supabase-client.js missing `fetchOpportunityBySlug`, when that call throws).
+Live tests of both URLs on 12-20 and 12-27 rendered the full listing.
+"View crawled page" is greyed out for soft-404 pages, so Google's own render
+can't be inspected, and Supabase's logs for 12-21 are past retention. The
+exact failure inside Google's renderer is therefore not proven. What is
+consistent across 11-28 (soft 404), 12-16 (noindex) and 12-21 (soft 404):
+each time, the page's own request for its listing didn't give Google's
+indexing renderer a usable answer, while live tests always did. Google's
+indexing renderer keeps its own copies of scripts and requests, which live
+tests don't.
+
+**Fix: take that request out of the page.**
+- New `lib/listingPage.js`, reached through `api/sitemap.js`'s new
+  `?listing=<slug>` mode (12-function cap; same pattern as `?checkpoint=1`).
+  vercel.json's catch-all rewrite now points at `/api/sitemap?listing=:slug`
+  (source and exclusion list unchanged, so middleware.js's matcher still
+  matches it). `functions["api/sitemap.js"].includeFiles` ships
+  opportunities-detail.html and 404.html with the function.
+- It reads the one row (same "is it live" filter as the sitemap and
+  middleware, Pacific day, 1.5 s timeout) and returns the template with:
+  title, description, og/twitter title + description, canonical, og:url,
+  the row as `<script id="listing-data" type="application/json">` (escaped
+  so it can't close its own script), and `?v=<commit>` on the page's own
+  scripts and stylesheet, so a renderer's cached old supabase-client.js
+  can't pair with a new page.
+- Cache-Control `public, max-age=0, s-maxage=60, stale-while-revalidate=600,
+  stale-if-error=86400`. middleware.js still runs before the cache on every
+  request, so an unpublished listing still 404s on its own schedule.
+- Fails open: Supabase error/timeout → the plain template (no-store, 200),
+  which fetches for itself exactly as before. No live row → real 404 page.
+- `opportunities-detail.html`: `embeddedListing(slug)` reads the block; the
+  cover preload and the render use it and skip the network. The old fetch +
+  retry + single-slug lookup is kept, unchanged, as the fallback.
+
+**Checked:** 126/126 tests (10 new in test/listing-page.test.js, including
+PUBLIC_COLUMNS identical to supabase-client.js, the Pacific event-day cutoff,
+escaping, 404, fail-open). Playwright, local copy: embedded page with
+Supabase fully blocked renders the whole listing (title, h1, steps,
+canonical, no noindex); plain template with the DB up/down behaves as
+before; the 12-21 stale-list scenarios still pass.
+
+**Coordination:** thread "Stop slow page loads during database blips" is
+changing middleware.js and api/sitemap.js on `claude/project-thread-1k6qwm`
+(adds `?slugs=1` beside `?checkpoint=1`). This change adds one line beside
+those and doesn't touch middleware.js.
+
 ## 2026-12-21 — Homepage title: "Elpys" → "Elpys — Verified volunteer opportunities for teens"
 
 Krish, 2026-12-21, after seeing Google show the homepage as "ELPYS
