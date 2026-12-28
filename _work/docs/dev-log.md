@@ -7,6 +7,14 @@ lives in the Claude Project itself, not this repo, and is the narrative canonica
 doc) — this file is the raw log a Cowork session pulls from when refreshing that
 doc, not a replacement for it.
 
+## 2026-12-28 — /install: every set of steps starts closed
+
+Branch `claude/project-thread-h83c8j`, straight to `main`. Krish's request.
+All four sections on `/install` now start closed on every device, including the
+one matching the visitor's phone, which used to open by itself. That one is
+still moved to the top of the list. Checked in Chromium as iPhone Safari,
+iPhone Chrome, Android Chrome, Samsung and desktop: all closed, opens on tap.
+
 ## 2026-12-28 — Elpys installs properly on phones, with instructions
 
 Branch `claude/project-thread-h83c8j`, merged (PR 5) and live the same day.

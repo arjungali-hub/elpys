@@ -94,7 +94,7 @@
         <button type="button" class="btn" id="install-button">Install Elpys</button>
       </div>
 
-      <details class="install-device" id="install-ios-safari" open>
+      <details class="install-device" id="install-ios-safari">
         <summary>iPhone or iPad <span>using Safari</span></summary>
         <div class="install-steps">
           <ol>
@@ -107,7 +107,7 @@
         </div>
       </details>
 
-      <details class="install-device" id="install-ios-chrome" open>
+      <details class="install-device" id="install-ios-chrome">
         <summary>iPhone or iPad <span>using Chrome</span></summary>
         <div class="install-steps">
           <ol>
@@ -118,7 +118,7 @@
         </div>
       </details>
 
-      <details class="install-device" id="install-android-chrome" open>
+      <details class="install-device" id="install-android-chrome">
         <summary>Android <span>using Chrome</span></summary>
         <div class="install-steps">
           <ol>
@@ -129,7 +129,7 @@
         </div>
       </details>
 
-      <details class="install-device" id="install-android-samsung" open>
+      <details class="install-device" id="install-android-samsung">
         <summary>Samsung Galaxy <span>using Samsung's own browser</span></summary>
         <div class="install-steps">
           <ol>
@@ -177,8 +177,8 @@
 <script src="supabase-auth.js"></script>
 <script src="beta-banner.js"></script>
 <script>
-  // Every set of steps is open in the HTML, so the page works without this.
-  // This only opens the set that fits the visitor's phone and closes the rest.
+  // Every set of steps starts closed, on every device (Krish's call). This only
+  // moves the set that fits the visitor's phone to the top.
   (function () {
     var ua = navigator.userAgent;
     var show = function (id) { document.getElementById(id).hidden = false; };
@@ -202,7 +202,6 @@
       : null;
     if (match) {
       var mine = document.getElementById(match);
-      document.querySelectorAll('.install-device').forEach(function (d) { d.open = d === mine; });
       mine.parentNode.insertBefore(mine, document.querySelector('.install-device'));
     }
 
