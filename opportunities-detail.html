@@ -89,6 +89,24 @@
     }
     setSelfCanonical(listingSlugFromUrl());
 
+    // The listing as it arrived with the page. On /<slug> the server puts the
+    // row in a #listing-data JSON block (lib/listingPage.js), so the page can
+    // render with no request of its own. That request is what Google's
+    // renderer kept getting wrong: live listings were filed as "noindex" and
+    // then "Soft 404" while every live test rendered them fine. Null when the
+    // block is missing (the server fell back to the plain template) or is for
+    // another slug; the page then fetches the listing itself, as it always did.
+    function embeddedListing(slug) {
+      try {
+        var el = document.getElementById('listing-data');
+        if (!el || !slug) return null;
+        var row = JSON.parse(el.textContent);
+        return row && row.slug === slug ? _transformRow(row) : null;
+      } catch (e) {
+        return null;
+      }
+    }
+
     // Cover and gallery photos are served through Vercel's image resizer
     // (/_vercel/image, configured under "images" in vercel.json) instead of
     // straight from Supabase. The stored originals are whatever was uploaded,
@@ -137,8 +155,7 @@
     (function () {
       var slug = listingSlugFromUrl();
       if (!slug) return;
-      fetchOpportunities().then(function (all) {
-        var opp = all.find(function (o) { return o.slug === slug; });
+      function preloadCover(opp) {
         if (!opp || !opp._coverImageUrl) return;
         var link = document.createElement('link');
         link.rel = 'preload';
@@ -150,6 +167,12 @@
         link.setAttribute('imagesizes', COVER_SIZES);
         link.setAttribute('fetchpriority', 'high');
         document.head.appendChild(link);
+      }
+      // Already in the page: start the photo now, no request needed.
+      var embedded = embeddedListing(slug);
+      if (embedded) { preloadCover(embedded); return; }
+      fetchOpportunities().then(function (all) {
+        preloadCover(all.find(function (o) { return o.slug === slug; }));
       }).catch(function () { /* handled by the render code's retry */ });
     }());
   </script>
@@ -394,57 +417,64 @@
       return;
     }
 
-    // One retry after a short pause before giving up: most failures are a
-    // momentary blip, and the error box is what a crawler would otherwise
-    // see. fetchOpportunities() drops its cached promise on failure, so the
-    // second call really re-requests. The skeleton stays up throughout, and
-    // there is exactly one render below, whichever attempt succeeds.
-    let all;
-    try {
-      all = await fetchOpportunities();
-    } catch (e) {
-      await new Promise(resolve => setTimeout(resolve, 1200));
+    // Rendered from what came with the page when the server sent it, which
+    // on /<slug> is always, unless the database was unreachable just then.
+    // Everything from here to "Update page title" is the fallback for that.
+    let opp = embeddedListing(slug);
+
+    if (!opp) {
+      // One retry after a short pause before giving up: most failures are a
+      // momentary blip, and the error box is what a crawler would otherwise
+      // see. fetchOpportunities() drops its cached promise on failure, so the
+      // second call really re-requests. The skeleton stays up throughout, and
+      // there is exactly one render below, whichever attempt succeeds.
+      let all;
       try {
         all = await fetchOpportunities();
-      } catch (e2) {
-        console.warn('Opportunity could not be loaded after a retry:', e2 && e2.message ? e2.message : e2);
-        // The canonical and og:url already point at this URL (set in <head>
-        // the moment the page starts, see setSelfCanonical), so a crawler
-        // hitting this blip doesn't read the page as a copy of anything else.
-        setPlaceholder('This opportunity could not be loaded',
-          'Something went wrong reaching our database. Please refresh in a moment.',
-          { noindex: false });
-        return;
-      }
-    }
-    let opp = all.find(o => o.slug === slug);
-
-    // Not in the list: ask the database about this one slug, fresh, before
-    // saying "not found". "Not found" adds noindex, and a list that is merely
-    // out of date (a stored copy in a crawler's renderer, most likely) must
-    // not tell Google to drop a live listing - see fetchOpportunityBySlug() in
-    // supabase-client.js. middleware.js has normally 404'd a truly unknown
-    // slug before this page was ever served, so reaching here usually means
-    // the listing IS live.
-    if (!opp) {
-      let fresh;
-      try {
-        fresh = await fetchOpportunityBySlug(slug);
       } catch (e) {
-        // Couldn't ask. Same rule as the load failure above: an error is not
-        // evidence the listing is gone, so no noindex.
-        console.warn('Opportunity lookup failed:', e && e.message ? e.message : e);
-        setPlaceholder('This opportunity could not be loaded',
-          'Something went wrong reaching our database. Please refresh in a moment.',
-          { noindex: false });
-        return;
+        await new Promise(resolve => setTimeout(resolve, 1200));
+        try {
+          all = await fetchOpportunities();
+        } catch (e2) {
+          console.warn('Opportunity could not be loaded after a retry:', e2 && e2.message ? e2.message : e2);
+          // The canonical and og:url already point at this URL (set in <head>
+          // the moment the page starts, see setSelfCanonical), so a crawler
+          // hitting this blip doesn't read the page as a copy of anything else.
+          setPlaceholder('This opportunity could not be loaded',
+            'Something went wrong reaching our database. Please refresh in a moment.',
+            { noindex: false });
+          return;
+        }
       }
-      if (!fresh) {
-        setPlaceholder('Opportunity not found',
-          'It may have been removed, or the link may be out of date.');
-        return;
+      opp = all.find(o => o.slug === slug);
+
+      // Not in the list: ask the database about this one slug, fresh, before
+      // saying "not found". "Not found" adds noindex, and a list that is merely
+      // out of date (a stored copy in a crawler's renderer, most likely) must
+      // not tell Google to drop a live listing - see fetchOpportunityBySlug() in
+      // supabase-client.js. middleware.js has normally 404'd a truly unknown
+      // slug before this page was ever served, so reaching here usually means
+      // the listing IS live.
+      if (!opp) {
+        let fresh;
+        try {
+          fresh = await fetchOpportunityBySlug(slug);
+        } catch (e) {
+          // Couldn't ask. Same rule as the load failure above: an error is not
+          // evidence the listing is gone, so no noindex.
+          console.warn('Opportunity lookup failed:', e && e.message ? e.message : e);
+          setPlaceholder('This opportunity could not be loaded',
+            'Something went wrong reaching our database. Please refresh in a moment.',
+            { noindex: false });
+          return;
+        }
+        if (!fresh) {
+          setPlaceholder('Opportunity not found',
+            'It may have been removed, or the link may be out of date.');
+          return;
+        }
+        opp = fresh;
       }
-      opp = fresh;
     }
 
     // Update page title
