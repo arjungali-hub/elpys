@@ -7,6 +7,78 @@ lives in the Claude Project itself, not this repo, and is the narrative canonica
 doc) — this file is the raw log a Cowork session pulls from when refreshing that
 doc, not a replacement for it.
 
+## 2026-12-28 — Listing pages no longer wait on a slow database
+
+Branch `claude/project-thread-1k6qwm`. **Not live yet: waiting for Krish's yes
+after the preview results below.** Krish's request: stop the "middleware: slug
+list unavailable" timeouts (19 on Dec 21-28, 7 people) from holding a page for
+up to ~5 s, on every page they open during a blip.
+
+**Changes:**
+- `api/sitemap.js`: `/api/sitemap?slugs=1` returns `{ at, slugs }`, the live
+  listings from the same query sitemap.xml uses (`at` = when Supabase was
+  read). `Cache-Control: public, max-age=0, s-maxage=60,
+  stale-while-revalidate=86400, stale-if-error=86400`; Vercel's docs list all
+  of these as honoured. Any failure (error, timeout after 4 s, zero rows) is a
+  503 with `no-store`, so an empty list is never cached.
+- `middleware.js`: reads that URL instead of Supabase. A visitor waits at most
+  800 ms in total, then the page loads anyway (fail open). The lookup is not
+  cancelled at 800 ms: it carries on under `context.waitUntil` (6 s cap) so the
+  next visitor can use it. After a failure or a too-slow lookup, that instance
+  makes nobody wait for 30 s.
+- **Added to the brief:** an old list may say "yes" but not "no". With a day of
+  stale copies allowed, the first visitor after a quiet spell can be handed a
+  list from hours ago, and a listing approved since then would have been a real
+  404 (possibly to Google). So when a URL isn't on a list more than a minute
+  old, it is checked against a fresh one (`&fresh=<minute>`, a new CDN address
+  each minute) inside the same 800 ms; no answer = fail open.
+- The other side of that: a listing that has ended or been unpublished can
+  still answer 200 ("Opportunity not found" page) to the first visitor after a
+  quiet spell, then 404s once the refresh lands.
+- Log line keeps its prefix and adds the step (CDN endpoint / Supabase), HTTP
+  status, x-vercel-cache, elapsed ms and region.
+- On previews only, the middleware passes on the `_vercel_jwt` cookie, because
+  previews sit behind Vercel's login and its own request would be turned away.
+  (The 404 page body on a preview is still Vercel's login page for that same
+  reason, as before. Status is 404. Production has no login.)
+- `api/sitemap.js`, separate commit: a sitemap.xml built while Supabase was
+  failing has no listings in it, and was cached for an hour. Now `no-store`.
+- Unchanged: admin gate, ADMIN_PATHS, matcher list, vercel.json, 404 page,
+  Pacific cutoff (now only in api/sitemap.js and supabase-client.js).
+
+**Tests:** new `test/slug-list.test.js` (16). Full suite 131/131.
+
+**Preview numbers** (Krish's Chrome, near Vercel's pdx1; time until the
+response starts, for /sophia-way):
+
+| | Before | After |
+|---|---|---|
+| First listing request on an idle or new deployment | 964, 1043, 1242, 1557 ms | 787, 926 ms |
+| Cold instance, list already in the CDN | n/a (always went to Supabase) | 173, 289 ms |
+| Warm instance | 71-220 ms | 127-183 ms |
+
+The lookup alone on a cold instance: 504 ms the first time (cache MISS), then
+50-68 ms (x-vercel-cache HIT on the middleware's own fetch). Middleware ran in
+iad1 for these.
+
+"Before" was measured on four older deployments with the old middleware, one
+first request each; samples are few, so read them as rough sizes.
+
+**Outage drill.** No env var was touched: a temporary preview-only commit
+(afee34f, reverted in 6a331f5) made the endpoint hang, then fail, on a clock.
+- Supabase hanging: a listing on a cold instance waited 62-83 ms for the check
+  (STALE copy, 206-261 ms to first byte). A made-up URL waited 801 ms, then
+  loaded; the next one on that instance waited 1 ms.
+- Supabase failing: listings 56-70 ms (STALE); a made-up URL 55 ms, then
+  loaded instead of 404ing.
+- The old copy survived several failed refreshes.
+
+**Also checked on the clean preview:** /sophia-way renders, no noindex, no
+console errors; /this-listing-does-not-exist-xyz is a 404; /opportunities-detail
+shows "No opportunity specified"; /admin-approve, /admin-features,
+/admin-review, /review and /analytics-review end up on /admin-login signed out;
+the matcher can't match /api/* (tested).
+
 ## 2026-12-21 — Homepage title: "Elpys" → "Elpys — Verified volunteer opportunities for teens"
 
 Krish, 2026-12-21, after seeing Google show the homepage as "ELPYS
