@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Add Elpys to your phone — Elpys</title>
+  <!-- seo:generated — canonical/og/twitter block. Absolute URLs are hard-coded
+       to https://www.elpysvolunteering.com; if the domain ever changes again,
+       every one of them must be updated together (grep for
+       "seo:generated"). Server-side URLs come from lib/siteUrl.js. -->
+  <meta name="description" content="How to put Elpys on your iPhone or Android home screen so it opens like an app. Free, takes under a minute, no app store needed.">
+  <link rel="canonical" href="https://www.elpysvolunteering.com/install">
+  <meta name="theme-color" content="#111827">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Elpys">
+  <meta property="og:title" content="Add Elpys to your phone — Elpys">
+  <meta property="og:description" content="How to put Elpys on your iPhone or Android home screen so it opens like an app. Free, takes under a minute, no app store needed.">
+  <meta property="og:url" content="https://www.elpysvolunteering.com/install">
+  <meta property="og:image" content="https://www.elpysvolunteering.com/logos/elpys-og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Elpys — verified volunteer opportunities for teens">
+  <meta property="og:locale" content="en_US">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Add Elpys to your phone — Elpys">
+  <meta name="twitter:description" content="How to put Elpys on your iPhone or Android home screen so it opens like an app. Free, takes under a minute, no app store needed.">
+  <meta name="twitter:image" content="https://www.elpysvolunteering.com/logos/elpys-og.png">
+  <meta name="twitter:image:alt" content="Elpys — verified volunteer opportunities for teens">
+  <link rel="icon" type="image/svg+xml" href="logos/elpys-favicon.svg">
+  <link rel="apple-touch-icon" href="/logos/apple-touch-icon.png">
+  <link rel="manifest" href="/logos/elpys.webmanifest">
+  <meta name="apple-mobile-web-app-title" content="Elpys">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700&display=swap" rel="stylesheet">
+  <style>
+    .install-section { padding: 3rem 0 4rem; }
+    .install-head { display: flex; align-items: center; gap: 1rem; margin-bottom: 0.75rem; }
+    .install-head img { width: 64px; height: 64px; border-radius: 15px; border: 1px solid var(--border); flex: none; }
+    .install-section h1 { font-size: clamp(1.5rem, 3.5vw, 2rem); font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; }
+    .install-intro { font-size: 0.9375rem; color: #444; line-height: 1.6; max-width: 62ch; margin-bottom: 1.75rem; }
+    .install-body { max-width: 62ch; display: flex; flex-direction: column; gap: 1rem; }
+    .install-note { background: var(--off); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 1rem 1.25rem; font-size: 0.9375rem; line-height: 1.6; }
+    .install-note[hidden] { display: none; }
+    .install-note .btn { margin-top: 0.75rem; border: 0; font-family: inherit; cursor: pointer; }
+    .install-device { border: 1px solid var(--border); border-radius: var(--radius-lg); }
+    .install-device summary { cursor: pointer; padding: 1rem 1.25rem; font-size: 1.0625rem; font-weight: 700; letter-spacing: -0.01em; }
+    .install-device summary span { font-size: 0.8125rem; font-weight: 400; letter-spacing: 0; color: var(--muted); }
+    .install-steps { padding: 0 1.25rem 1.25rem; font-size: 0.9375rem; line-height: 1.6; }
+    .install-steps ol { padding-left: 1.35rem; display: flex; flex-direction: column; gap: 0.6rem; }
+    .install-steps p { margin-top: 0.9rem; color: var(--muted); font-size: 0.875rem; }
+    .install-steps svg { width: 1.15em; height: 1.15em; vertical-align: -0.2em; }
+    .install-more h2 { font-size: 1.0625rem; font-weight: 700; letter-spacing: -0.01em; margin: 1rem 0 0.5rem; }
+    .install-more ul { padding-left: 1.25rem; display: flex; flex-direction: column; gap: 0.4rem; font-size: 0.9375rem; line-height: 1.55; }
+  </style>
+  <script src="analytics.js"></script>
+</head>
+<body>
+
+<a class="skip-link" href="#main-content">Skip to main content</a>
+
+
+<header>
+  <div class="wrap">
+    <div class="header-inner">
+      <a href="/" class="site-name"><svg class="site-name-sparkles" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 129" aria-hidden="true"><g fill="#d9662f"><path d="M11 21 C11 27.3 11 27.3 17.3 30 C11 32.7 11 32.7 11 39 C11 32.7 11 32.7 4.7 30 C11 27.3 11 27.3 11 21 Z"/><path d="M189 17 C189 23.3 189 23.3 195.3 26 C189 28.7 189 28.7 189 35 C189 28.7 189 28.7 182.7 26 C189 23.3 189 23.3 189 17 Z"/></g><g fill="#e8935f"><path d="M8 73.8 C8 78.1 8 78.1 12.3 80 C8 81.9 8 81.9 8 86.2 C8 81.9 8 81.9 3.7 80 C8 78.1 8 78.1 8 73.8 Z"/><path d="M192 69.8 C192 74.1 192 74.1 196.3 76 C192 77.9 192 77.9 192 82.2 C192 77.9 192 77.9 187.7 76 C192 74.1 192 74.1 192 69.8 Z"/><path d="M70 111.8 C70 116.1 70 116.1 74.3 118 C70 119.9 70 119.9 70 124.2 C70 119.9 70 119.9 65.7 118 C70 116.1 70 116.1 70 111.8 Z"/><path d="M133 112.8 C133 117.1 133 117.1 137.3 119 C133 120.9 133 120.9 133 125.2 C133 120.9 133 120.9 128.7 119 C133 117.1 133 117.1 133 112.8 Z"/></g></svg>e<span class="site-name-l">l<svg class="site-name-flame" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 34" aria-hidden="true"><path d="M15 34 C9 30 7.5 23 10 17 C11.2 20.5 13.5 20.5 13.5 17 C15.5 20.5 19 23 16.5 28 C20 25.5 21 19.5 17.5 13.5 C22 17 23.5 24 20 30 C18 32.5 16 34 15 34 Z" fill="#d9662f"/><path d="M15 30 C12 28 11 24.5 12.4 21.5 C13 23.3 14.2 23.3 14.2 21.5 C15.2 23.3 17 24.5 15.6 27 C17.4 25.7 18 22.5 16.2 19.5 C18.5 21.3 19.2 25 17.4 28 C16.4 29.3 15.5 30 15 30 Z" fill="#f2a03d"/></svg><svg class="site-name-torch-base" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 12" aria-hidden="true"><path d="M3 0 L17 0 L14.5 6 L5.5 6 Z" fill="#2b2420"/><rect x="4.5" y="6" width="11" height="3.2" rx="1.6" fill="#2b2420"/></svg></span>pys</a>
+      <a href="/submit" class="header-submit-link">Submit an opportunity</a>
+      <a href="/login" id="header-auth-link" class="header-auth-link">Log in</a>
+      <a href="/signup" id="header-signup-link" class="header-signup-btn">Sign up</a>
+    </div>
+  </div>
+</header>
+
+<main id="main-content">
+
+<div class="wrap">
+  <section class="install-section">
+    <a href="/" class="back-link">← Back to all opportunities</a>
+    <div class="install-head">
+      <img src="/logos/apple-touch-icon.png" width="64" height="64" alt="The Elpys app icon: a lit torch">
+      <h1>Add Elpys to your phone</h1>
+    </div>
+    <p class="install-intro">Put Elpys on your home screen and it opens full screen, like any other app. It's free, takes under a minute, and you don't need an app store.</p>
+
+    <div class="install-body">
+
+      <p class="install-note" id="install-done" hidden>You're using the Elpys app right now, so there's nothing left to do.</p>
+
+      <p class="install-note" id="install-inapp" hidden><strong>Open this page in your browser first.</strong> You're viewing it inside another app, which can't add things to your home screen. Look for a menu (often three dots) and choose the option to open in your browser, or go to <strong>elpysvolunteering.com/install</strong> in Safari or Chrome.</p>
+
+      <div class="install-note" id="install-prompt" hidden>
+        <strong>Your browser can do this for you.</strong><br>
+        <button type="button" class="btn" id="install-button">Install Elpys</button>
+      </div>
+
+      <details class="install-device" id="install-ios-safari" open>
+        <summary>iPhone or iPad <span>using Safari</span></summary>
+        <div class="install-steps">
+          <ol>
+            <li>Tap the <strong>three dots</strong> beside the address bar, then tap <strong>Share</strong> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M8 6.5 12 3l4 3.5M8 10H5v11h14V10h-3"/></svg>. If you don't see three dots, just tap <strong>Share</strong>.</li>
+            <li>Scroll down the list and tap <strong>Add to Home Screen</strong>.</li>
+            <li>If you see a switch called <strong>Open as Web App</strong>, leave it on.</li>
+            <li>Tap <strong>Add</strong>. Elpys is now on your home screen.</li>
+          </ol>
+          <p>No “Add to Home Screen” in the list? Scroll to the very bottom, tap Edit Actions, and add it from there.</p>
+        </div>
+      </details>
+
+      <details class="install-device" id="install-ios-chrome" open>
+        <summary>iPhone or iPad <span>using Chrome</span></summary>
+        <div class="install-steps">
+          <ol>
+            <li>Tap <strong>Share</strong> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M8 6.5 12 3l4 3.5M8 10H5v11h14V10h-3"/></svg> at the right of the address bar.</li>
+            <li>Find and tap <strong>Add to Home Screen</strong>.</li>
+            <li>Tap <strong>Add</strong>. Elpys is now on your home screen.</li>
+          </ol>
+        </div>
+      </details>
+
+      <details class="install-device" id="install-android-chrome" open>
+        <summary>Android <span>using Chrome</span></summary>
+        <div class="install-steps">
+          <ol>
+            <li>Tap the <strong>three dots</strong> at the right of the address bar.</li>
+            <li>Tap <strong>Install and create shortcut</strong>. On some phones it's called <strong>Add to Home screen</strong>.</li>
+            <li>Tap <strong>Install</strong> and follow what's on screen. Elpys is now with your other apps.</li>
+          </ol>
+        </div>
+      </details>
+
+      <details class="install-device" id="install-android-samsung" open>
+        <summary>Samsung Galaxy <span>using Samsung's own browser</span></summary>
+        <div class="install-steps">
+          <ol>
+            <li>Tap the <strong>menu</strong> (three lines) at the bottom of the screen.</li>
+            <li>Tap <strong>Add page to</strong>, then <strong>Home screen</strong>.</li>
+            <li>Tap <strong>Add</strong>. Elpys is now on your home screen.</li>
+          </ol>
+          <p>If the menu looks different on your phone, open this page in Chrome and follow the Android steps instead.</p>
+        </div>
+      </details>
+
+      <div class="install-more">
+        <h2>Good to know</h2>
+        <ul>
+          <li>It's the same Elpys as the website, so you always see the latest listings and never have to update it.</li>
+          <li>You need an internet connection to use it.</li>
+          <li>If you have an account, you may need to log in once more the first time you open it.</li>
+          <li>To remove it, press and hold the icon, then delete it like any other app.</li>
+          <li>Added Elpys before and the icon is a plain letter? Delete that one and add it again to get the new icon.</li>
+        </ul>
+      </div>
+
+    </div>
+  </section>
+</div>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="footer-inner">
+      <p>Listings are checked regularly for accuracy, but links and details can change — always confirm with the org before your first visit. Something look wrong? <a href="/feedback">Let us know</a>.</p>
+      <nav class="footer-links">
+        <a href="/about">About</a>
+        <a href="/how-we-check">How we check</a>
+        <a href="/install">Get the app</a>
+        <a href="/privacy">Privacy Policy</a>
+        <a href="/terms">Terms of Service</a>
+      </nav>
+    </div>
+  </div>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.112.3/dist/umd/supabase.js" integrity="sha384-qafw21c/iciq0VXsi9FzkfoQv5I/V0iqE4lSNcKXPnW9/UTJLnv5CcN4FHxVLnKg" crossorigin="anonymous"></script>
+<script src="supabase-auth.js"></script>
+<script src="beta-banner.js"></script>
+<script>
+  // Every set of steps is open in the HTML, so the page works without this.
+  // This only opens the set that fits the visitor's phone and closes the rest.
+  (function () {
+    var ua = navigator.userAgent;
+    var show = function (id) { document.getElementById(id).hidden = false; };
+
+    if (matchMedia('(display-mode: standalone)').matches || navigator.standalone === true) {
+      show('install-done');
+      return;
+    }
+
+    // iPads on their default "desktop site" setting call themselves a Mac;
+    // the touch screen gives them away.
+    var ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+    var android = /Android/.test(ua);
+
+    if ((ios || android) && /Instagram|FBAN|FBAV|Snapchat|TikTok|musical_ly|BytedanceWebview|GSA\/|; wv\)/i.test(ua)) {
+      show('install-inapp');
+    }
+
+    var match = ios ? (/CriOS/.test(ua) ? 'install-ios-chrome' : 'install-ios-safari')
+      : android ? (/SamsungBrowser/.test(ua) ? 'install-android-samsung' : 'install-android-chrome')
+      : null;
+    if (match) {
+      var mine = document.getElementById(match);
+      document.querySelectorAll('.install-device').forEach(function (d) { d.open = d === mine; });
+      mine.parentNode.insertBefore(mine, document.querySelector('.install-device'));
+    }
+
+    // Chrome, Edge and Samsung's browser fire this once they are willing to
+    // install (Chrome waits for a tap and ~30 seconds on the site), so the
+    // button appears only when it will actually work. Safari never fires it.
+    var deferred = null;
+    addEventListener('beforeinstallprompt', function (e) {
+      e.preventDefault();
+      deferred = e;
+      show('install-prompt');
+    });
+    document.getElementById('install-button').addEventListener('click', function () {
+      if (!deferred) return;
+      deferred.prompt();
+      // One use per event: the browser sends a new one if they say no.
+      deferred = null;
+      document.getElementById('install-prompt').hidden = true;
+    });
+  })();
+</script>
+
+</body>
+</html>
