@@ -115,8 +115,10 @@ module.exports = async function handler(req, res) {
   // A failure must not take the sitemap down: the static half is still worth
   // serving.
   let listings = [];
+  let complete = false;
   try {
     listings = await fetchSlugs();
+    complete = true;
   } catch (err) {
     console.error('sitemap: listing fetch failed', err);
   }
@@ -149,7 +151,8 @@ module.exports = async function handler(req, res) {
 
   res.setHeader('Content-Type', 'application/xml; charset=utf-8');
   // An hour of CDN caching: crawlers re-fetch far more often than listings
-  // change, and a stale-by-an-hour sitemap costs nothing.
-  res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=3600');
+  // change, and a stale-by-an-hour sitemap costs nothing. One missing every
+  // listing does, so that is never kept.
+  res.setHeader('Cache-Control', complete ? 'public, max-age=0, s-maxage=3600' : 'no-store');
   return res.status(200).send(xml);
 };

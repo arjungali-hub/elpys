@@ -80,6 +80,16 @@ test('endpoint: every kind of Supabase failure is a 503 that is never cached', a
   }
 });
 
+test('sitemap.xml: a failed lookup still serves the fixed pages, but that copy is not cached', async () => {
+  fakeSupabase([ROWS[0]]);
+  assert.strictEqual((await call({})).headers['cache-control'], 'public, max-age=0, s-maxage=3600');
+  global.fetch = async () => { throw new TypeError('fetch failed'); };
+  const r = await call({});
+  assert.strictEqual(r.status, 200);
+  assert.match(r.body, /\/how-we-check</);
+  assert.strictEqual(r.headers['cache-control'], 'no-store');
+});
+
 test('endpoint and sitemap.xml agree on a one-time listing through its own Pacific event day', async t => {
   const listed = async () => {
     const list = (await call({ slugs: '1' })).body.slugs.includes('one-day');
