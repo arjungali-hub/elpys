@@ -117,69 +117,57 @@ const ADMIN_PATHS = new Set([
 // So: resolve the slug here, before the rewrite, and serve a real 404 for
 // anything that isn't a live listing.
 //
-// The filter MUST match the one in supabase-client.js and api/sitemap.js —
-// published, plus one-time rows only while their date is still ahead. All
-// three answer the same question ("is this listing live right now?") and a
+// The filter itself lives in api/sitemap.js, which serves both sitemap.xml and
+// the list used here. It MUST match the one in supabase-client.js — published,
+// plus one-time rows only while their (Pacific) date is still ahead. Both
+// answer the same question ("is this listing live right now?") and a
 // disagreement between them is exactly the bug this is fixing.
-const SLUG_TTL_MS = 60 * 1000;
-let slugCache = { slugs: null, at: 0, inflight: null };
-
-function restBase(u) {
-  if (!u) return null;
-  const base = u.endsWith('/') ? u : u + '/';
-  return base.endsWith('/rest/v1/') ? base : base + 'rest/v1/';
-}
-
-// The Bellevue calendar day, not UTC's.
 //
-// UTC runs 7-8 hours ahead of Pacific, so a UTC cutoff hides a one-time listing
-// from this gate and from api/sitemap.js while index.html and the listing page
-// are still showing its card - the listing 404s from about 5pm on its own event
-// day, which is exactly when someone would be checking the details. All three
-// date checks must answer this the same way; supabase-client.js does too.
-function pacificToday() {
-  try {
-    return new Intl.DateTimeFormat('en-CA', {
-      timeZone: 'America/Los_Angeles',
-      year: 'numeric', month: '2-digit', day: '2-digit',
-    }).format(new Date());
-  } catch (_) {
-    // No timezone database. UTC-8 errs toward keeping a listing live an hour
-    // longer during DST, never toward 404ing one that is still on.
-    return new Date(Date.now() - 8 * 3600 * 1000).toISOString().slice(0, 10);
+// The list comes from /api/sitemap?slugs=1 on this same deployment, which
+// Vercel's CDN caches, not from Supabase directly. A live trip to Supabase
+// from a cold edge instance is 0.5-1s on a good day, and when it went slow the
+// visitor used to wait through two 2.5s attempts before the page even started,
+// on every request until one got through. (That endpoint is under /api/, which
+// `config.matcher` never matches, so this cannot call itself.)
+const SLUG_TTL_MS = 60 * 1000;
+// The most a visitor ever waits for this check, in total.
+const SLUG_BUDGET_MS = 800;
+// After a failed or too-slow lookup, how long this instance goes without
+// making anyone else wait for one.
+const SLUG_PAUSE_MS = 30 * 1000;
+// Hard stop for the lookup itself, which outlives the visitor's wait.
+const SLUG_FETCH_MS = 6000;
+
+// slugs: Set or null. at: when the list was read from Supabase (not when this
+// instance received it). pausedUntil: see SLUG_PAUSE_MS. inflight: one lookup
+// per URL, shared by every request waiting on it.
+const slugState = { slugs: null, at: 0, pausedUntil: 0, inflight: new Map() };
+
+async function loadSlugs(request, confirm) {
+  const url = new URL('/api/sitemap?slugs=1', request.url);
+  // A new address each minute, so the CDN cannot answer with an old copy.
+  if (confirm) url.searchParams.set('fresh', String(Math.floor(Date.now() / 60000)));
+
+  const headers = {};
+  // Previews sit behind Vercel's login, and this request has to get through it
+  // too. Production has no such login, so visitors' cookies are not forwarded.
+  if (process.env.VERCEL_ENV === 'preview') {
+    const login = getCookie(request, '_vercel_jwt');
+    if (login) headers.cookie = '_vercel_jwt=' + login;
   }
-}
 
-async function loadSlugs() {
-  const base = restBase(process.env.SUPABASE_URL);
-  const key  = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!base || !key) return null;
-
-  const today = pacificToday();
-  const url = base + 'Opportunities?status=eq.published&select=slug'
-    + '&or=(opportunity_type.eq.recurring,event_date.gte.' + today + ')';
-
-  // One retry, and a hard timeout on each attempt.
-  //
-  // `slug list unavailable — fetch failed` was showing up in the logs most days,
-  // not just after a deploy. Each occurrence is a window where an unknown listing
-  // URL answers 200 again, because the whole path fails open on purpose. A single
-  // transient blip should not cost that. The timeout matters more than the retry:
-  // without it a request that HANGS rather than fails leaves the caller awaiting
-  // forever, which is worse than the failure it replaced.
-  const headers = { apikey: key, Authorization: 'Bearer ' + key };
-  let lastErr;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      const r = await fetch(url, { headers, signal: timeoutSignal(2500) });
-      if (!r.ok) throw new Error('slug fetch ' + r.status);
-      const rows = await r.json();
-      return new Set(rows.map(row => row && row.slug).filter(Boolean));
-    } catch (err) {
-      lastErr = err;
-    }
+  const r = await fetch(url, { headers, signal: timeoutSignal(SLUG_FETCH_MS) });
+  const cache = 'cache ' + (r.headers.get('x-vercel-cache') || 'unknown');
+  let body = null;
+  try { body = await r.json(); } catch (_) { /* not our JSON, handled below */ }
+  if (!r.ok) {
+    throw new Error((body && body.step === 'supabase' ? 'Supabase step: ' + body.error : 'CDN endpoint step')
+      + ' (HTTP ' + r.status + ', ' + cache + ')');
   }
-  throw lastErr;
+  if (!body || !Array.isArray(body.slugs) || !body.slugs.length || !Number.isFinite(body.at)) {
+    throw new Error('CDN endpoint step: not a slug list (HTTP ' + r.status + ', ' + cache + ')');
+  }
+  return body;
 }
 
 // AbortSignal.timeout is present in the edge runtime, but this file also runs in
@@ -195,28 +183,85 @@ function timeoutSignal(ms) {
   }
 }
 
-// Returns the live slug set, or null when it cannot be known.
-//
-// Stale-while-revalidate: a cached set that has aged out is still returned,
-// with a refresh kicked off and deliberately NOT awaited. Only the very first
-// request an edge instance sees pays the Supabase round-trip; everything after
-// it is served from memory. The cost of being up to a minute stale is that a
-// listing approved seconds ago 404s briefly — the cost of awaiting every time
-// would be a database round-trip added to the TTFB of every listing page view.
-async function liveSlugs() {
-  const fresh = slugCache.slugs && (Date.now() - slugCache.at < SLUG_TTL_MS);
-  if (fresh) return slugCache.slugs;
+function logUnavailable(reason, startedAt) {
+  console.error('middleware: slug list unavailable —', reason
+    + '; ' + (Date.now() - startedAt) + ' ms; region ' + (process.env.VERCEL_REGION || 'unknown'));
+}
 
-  if (!slugCache.inflight) {
-    slugCache.inflight = loadSlugs()
-      .then(set => { if (set) { slugCache.slugs = set; slugCache.at = Date.now(); } return set; })
-      .catch(err => { console.error('middleware: slug list unavailable —', err && err.message); return null; })
-      .finally(() => { slugCache.inflight = null; });
+// Starts a lookup, or joins the one already running. Never rejects: resolves
+// true once slugState holds the answer, false if the lookup failed. Handed to
+// waitUntil so it can finish after the visitor's response has gone.
+function refreshSlugs(request, context, confirm) {
+  const running = slugState.inflight.get(confirm);
+  if (running) return running;
+
+  const startedAt = Date.now();
+  const lookup = loadSlugs(request, confirm)
+    .then(body => {
+      // The two kinds of lookup can finish out of order; keep the newer list.
+      if (body.at >= slugState.at) {
+        slugState.slugs = new Set(body.slugs);
+        slugState.at = body.at;
+      }
+      slugState.pausedUntil = 0;
+      return true;
+    })
+    .catch(err => {
+      slugState.pausedUntil = Date.now() + SLUG_PAUSE_MS;
+      logUnavailable((err && err.name === 'TimeoutError' ? 'CDN endpoint step: ' : '') + (err && err.message), startedAt);
+      return false;
+    })
+    .finally(() => { slugState.inflight.delete(confirm); });
+  slugState.inflight.set(confirm, lookup);
+  if (context && typeof context.waitUntil === 'function') context.waitUntil(lookup);
+  return lookup;
+}
+
+// Waits for a lookup, but only until `deadline`. Resolves false when the answer
+// did not come in time; the lookup carries on and serves later requests.
+async function waitForSlugs(lookup, startedAt, deadline) {
+  let timer;
+  const gaveUp = new Promise(resolve => {
+    timer = setTimeout(() => resolve('late'), Math.max(0, deadline - Date.now()));
+  });
+  const result = await Promise.race([lookup, gaveUp]);
+  clearTimeout(timer);
+  if (result !== 'late') return result;
+  // Several requests can give up on the same lookup; one log line is enough.
+  if (Date.now() >= slugState.pausedUntil) {
+    slugState.pausedUntil = Date.now() + SLUG_PAUSE_MS;
+    logUnavailable('CDN endpoint step: no answer within the ' + SLUG_BUDGET_MS + ' ms budget', startedAt);
   }
+  return false;
+}
 
-  // Stale copy in hand: use it now, let the refresh land for the next request.
-  if (slugCache.slugs) return slugCache.slugs;
-  return slugCache.inflight;
+// Is this slug a live listing? true, false, or null when it cannot be known in
+// time.
+//
+// A listing on the list never waits: an old copy is good enough to say yes, and
+// a refresh runs behind the response. Saying NO needs a list under a minute
+// old. The CDN may hand over a copy up to a day old (that is what keeps the
+// site quick while Supabase is down), and a listing approved since then is
+// missing from it, so trusting it would 404 a real, just-published page.
+async function isLiveSlug(slug, request, context) {
+  const startedAt = Date.now();
+  const deadline = startedAt + SLUG_BUDGET_MS;
+  const isFresh = () => Date.now() - slugState.at < SLUG_TTL_MS;
+  const isPaused = () => Date.now() < slugState.pausedUntil;
+
+  if (!slugState.slugs) {
+    if (isPaused()) return null;
+    if (!(await waitForSlugs(refreshSlugs(request, context, false), startedAt, deadline))) return null;
+  }
+  if (slugState.slugs.has(slug)) {
+    if (!isFresh() && !isPaused()) refreshSlugs(request, context, false);
+    return true;
+  }
+  if (isFresh()) return false;
+
+  if (isPaused()) return null;
+  if (!(await waitForSlugs(refreshSlugs(request, context, true), startedAt, deadline))) return null;
+  return slugState.slugs.has(slug);
 }
 
 export const config = {
@@ -251,7 +296,7 @@ async function notFound(request) {
   });
 }
 
-export default async function middleware(request) {
+export default async function middleware(request, context) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\.html$/, '').replace(/\/$/, '') || '/';
 
@@ -288,12 +333,11 @@ export default async function middleware(request) {
     try { candidate = decodeURIComponent(segments[0]); } catch (e) { /* leave null */ }
     if (candidate === null) return notFound(request);
 
-    const slugs = await liveSlugs();
-    // Fail OPEN. If Supabase is unreachable or the env vars are missing, let
-    // the request through to the rewrite exactly as before — a soft 404 on a
+    // Fail OPEN. If the list is unreachable or too slow (null), let the
+    // request through to the rewrite exactly as before — a soft 404 on a
     // bad URL is a nuisance, a hard 404 on every real listing during a blip is
     // an outage.
-    if (slugs && !slugs.has(candidate)) {
+    if (await isLiveSlug(candidate, request, context) === false) {
       return notFound(request);
     }
     return;

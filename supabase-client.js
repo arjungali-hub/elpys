@@ -241,9 +241,9 @@ function fetchSiteFeatures() {
   return _featuresPromise;
 }
 
-// The Bellevue calendar day as YYYY-MM-DD - must match middleware.js's
-// pacificToday() and api/sitemap.js's todayIso() exactly, or a card shows for a
-// listing whose own URL 404s. Pinned to Pacific rather than the viewer's clock
+// The Bellevue calendar day as YYYY-MM-DD - must match
+// api/sitemap.js's todayIso() exactly (middleware.js uses its list), or a card
+// shows for a listing whose own URL 404s. Pinned to Pacific rather than the viewer's clock
 // so a visitor in another timezone sees the same set the server serves.
 function _todayIso() {
   try {
