@@ -177,8 +177,8 @@
 <script src="supabase-auth.js"></script>
 <script src="beta-banner.js"></script>
 <script>
-  // Every set of steps starts closed, on every device (Krish's call). This only
-  // moves the set that fits the visitor's phone to the top.
+  // Every set of steps is closed in the HTML. This opens the one that fits the
+  // visitor's phone and moves it to the top; on a computer all stay closed.
   (function () {
     var ua = navigator.userAgent;
     var show = function (id) { document.getElementById(id).hidden = false; };
@@ -202,6 +202,7 @@
       : null;
     if (match) {
       var mine = document.getElementById(match);
+      mine.open = true;
       mine.parentNode.insertBefore(mine, document.querySelector('.install-device'));
     }
 
