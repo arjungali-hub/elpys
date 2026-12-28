@@ -143,6 +143,7 @@ const SLUG_FETCH_MS = 6000;
 // per URL, shared by every request waiting on it.
 const slugState = { slugs: null, at: 0, pausedUntil: 0, inflight: new Map() };
 
+let DBG = []; // TEMP preview diagnostics, reverted before merge
 async function loadSlugs(request, confirm) {
   const url = new URL('/api/sitemap?slugs=1', request.url);
   // A new address each minute, so the CDN cannot answer with an old copy.
@@ -156,7 +157,9 @@ async function loadSlugs(request, confirm) {
     if (login) headers.cookie = '_vercel_jwt=' + login;
   }
 
+  const t0 = Date.now(); // TEMP
   const r = await fetch(url, { headers, signal: timeoutSignal(SLUG_FETCH_MS) });
+  DBG.push({ confirm, cache: r.headers.get('x-vercel-cache'), id: r.headers.get('x-vercel-id'), age: r.headers.get('age'), status: r.status, ms: Date.now() - t0 }); // TEMP
   const cache = 'cache ' + (r.headers.get('x-vercel-cache') || 'unknown');
   let body = null;
   try { body = await r.json(); } catch (_) { /* not our JSON, handled below */ }
@@ -337,6 +340,15 @@ export default async function middleware(request, context) {
     // request through to the rewrite exactly as before — a soft 404 on a
     // bad URL is a nuisance, a hard 404 on every real listing during a blip is
     // an outage.
+    // TEMP preview diagnostics, reverted before merge
+    if (process.env.VERCEL_ENV === 'preview') {
+      const mode = request.headers.get('x-debug-slugs');
+      if (mode && mode.includes('cold')) { slugState.slugs = null; slugState.at = 0; slugState.pausedUntil = 0; slugState.inflight.clear(); DBG = []; }
+      if (mode && mode.includes('state')) {
+        const t = Date.now(); const live = await isLiveSlug(candidate, request, context);
+        return Response.json({ live, waited: Date.now() - t, listAge: slugState.at && Date.now() - slugState.at, paused: slugState.pausedUntil > Date.now(), region: process.env.VERCEL_REGION || null, lookups: DBG });
+      }
+    }
     if (await isLiveSlug(candidate, request, context) === false) {
       return notFound(request);
     }
