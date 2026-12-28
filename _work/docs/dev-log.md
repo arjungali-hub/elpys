@@ -60,6 +60,18 @@ Supabase fully blocked renders the whole listing (title, h1, steps,
 canonical, no noindex); plain template with the DB up/down behaves as
 before; the 12-21 stale-list scenarios still pass.
 
+**Live (merged 12-28, PR #4, deploy dpl_28D4LcNBvCFpqzDTBLd7xD1R992d):**
+/sophia-way, /kirkland-second-saturday-park-volunteers and
+/kirkland-mlk-jr-day-of-service-park-stewardship return 200 with the
+listing in the HTML (x-vercel-cache HIT on a repeat, ~100 ms);
+/this-listing-does-not-exist-xyz and /prepare-a-hot-meal-the-sophia-way
+are 404 "Page not found — Elpys"; /, /map, /about, /sitemap.xml,
+/opportunities-detail unchanged. Google live test passes for both soft-404
+URLs; indexing requested for both and a new Soft 404 validation started.
+Known follow-up, on the other thread's PR #3: when a refresh fails, the
+200 + no-store fallback makes the CDN drop its good copy (stale-if-error
+only covers 5xx). PR #3 changes that fallback to 503 + no-store.
+
 **Coordination:** thread "Stop slow page loads during database blips" is
 changing middleware.js and api/sitemap.js on `claude/project-thread-1k6qwm`
 (adds `?slugs=1` beside `?checkpoint=1`). This change adds one line beside
