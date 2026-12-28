@@ -7,6 +7,17 @@ lives in the Claude Project itself, not this repo, and is the narrative canonica
 doc) — this file is the raw log a Cowork session pulls from when refreshing that
 doc, not a replacement for it.
 
+## 2026-12-28 — /install: your phone's steps as plain text, the others below
+
+Branch `claude/project-thread-h83c8j`, straight to `main`. Krish's request, and
+it replaces the entry below. On a phone, the matching steps are now plain text
+at the top with nothing to open or close, and the other three sit under "Good
+to know" as smaller closed sections, headed "On a different phone or browser?".
+On a computer nothing matches, so all four stay in the main spot, closed.
+The page's script moved from the end of the body to right after the content, so
+the layout is settled before it is drawn. Checked in Chromium as iPhone Safari,
+iPhone Chrome, Android Chrome, Samsung, Instagram and desktop.
+
 ## 2026-12-28 — /install: only the steps for the visitor's phone start open
 
 Branch `claude/project-thread-h83c8j`, straight to `main`. Krish's request.

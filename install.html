@@ -51,6 +51,17 @@
     .install-steps ol { padding-left: 1.35rem; display: flex; flex-direction: column; gap: 0.6rem; }
     .install-steps p { margin-top: 0.9rem; color: var(--muted); font-size: 0.875rem; }
     .install-steps svg { width: 1.15em; height: 1.15em; vertical-align: -0.2em; }
+    /* The visitor's own phone: the same steps as plain text, nothing to open. */
+    .install-mine h2 { font-size: 1.125rem; font-weight: 700; letter-spacing: -0.01em; margin-bottom: 0.6rem; }
+    .install-mine h2 span { font-size: 0.875rem; font-weight: 400; letter-spacing: 0; color: var(--muted); }
+    .install-mine .install-steps { padding: 0; }
+    /* Every other phone, smaller, below "Good to know". */
+    .install-others[hidden] { display: none; }
+    .install-others h2 { font-size: 0.875rem; font-weight: 700; color: var(--muted); margin: 1rem 0 0.25rem; }
+    .install-others .install-device { border: 0; border-bottom: 1px solid var(--border); border-radius: 0; }
+    .install-others summary { padding: 0.65rem 0; font-size: 0.875rem; font-weight: 600; }
+    .install-others .install-steps { padding: 0 0 0.9rem; font-size: 0.875rem; }
+    .install-others .install-steps p { font-size: 0.8125rem; }
     .install-more h2 { font-size: 1.0625rem; font-weight: 700; letter-spacing: -0.01em; margin: 1rem 0 0.5rem; }
     .install-more ul { padding-left: 1.25rem; display: flex; flex-direction: column; gap: 0.4rem; font-size: 0.9375rem; line-height: 1.55; }
   </style>
@@ -152,33 +163,19 @@
         </ul>
       </div>
 
+      <div class="install-others" id="install-others" hidden>
+        <h2>On a different phone or browser?</h2>
+      </div>
+
     </div>
   </section>
 </div>
 
-</main>
-
-<footer>
-  <div class="wrap">
-    <div class="footer-inner">
-      <p>Listings are checked regularly for accuracy, but links and details can change — always confirm with the org before your first visit. Something look wrong? <a href="/feedback">Let us know</a>.</p>
-      <nav class="footer-links">
-        <a href="/about">About</a>
-        <a href="/how-we-check">How we check</a>
-        <a href="/install">Get the app</a>
-        <a href="/privacy">Privacy Policy</a>
-        <a href="/terms">Terms of Service</a>
-      </nav>
-    </div>
-  </div>
-</footer>
-
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.112.3/dist/umd/supabase.js" integrity="sha384-qafw21c/iciq0VXsi9FzkfoQv5I/V0iqE4lSNcKXPnW9/UTJLnv5CcN4FHxVLnKg" crossorigin="anonymous"></script>
-<script src="supabase-auth.js"></script>
-<script src="beta-banner.js"></script>
 <script>
-  // Every set of steps is closed in the HTML. This opens the one that fits the
-  // visitor's phone and moves it to the top; on a computer all stay closed.
+  // In the HTML every set of steps is a closed section, and that is what a
+  // computer shows. On a phone, the matching set becomes plain text at the top
+  // and the rest move, smaller, below "Good to know". Runs here rather than at
+  // the end of the page so nothing jumps after it has been drawn.
   (function () {
     var ua = navigator.userAgent;
     var show = function (id) { document.getElementById(id).hidden = false; };
@@ -201,9 +198,19 @@
       : android ? (/SamsungBrowser/.test(ua) ? 'install-android-samsung' : 'install-android-chrome')
       : null;
     if (match) {
-      var mine = document.getElementById(match);
-      mine.open = true;
-      mine.parentNode.insertBefore(mine, document.querySelector('.install-device'));
+      var others = document.getElementById('install-others');
+      document.querySelectorAll('.install-device').forEach(function (d) {
+        if (d.id !== match) { others.appendChild(d); return; }
+        var mine = document.createElement('div');
+        mine.className = 'install-mine';
+        mine.id = d.id;
+        var title = document.createElement('h2');
+        title.innerHTML = d.querySelector('summary').innerHTML;
+        mine.appendChild(title);
+        mine.appendChild(d.querySelector('.install-steps'));
+        d.replaceWith(mine);
+      });
+      others.hidden = false;
     }
 
     // Chrome, Edge and Samsung's browser fire this once they are willing to
@@ -224,6 +231,27 @@
     });
   })();
 </script>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="footer-inner">
+      <p>Listings are checked regularly for accuracy, but links and details can change — always confirm with the org before your first visit. Something look wrong? <a href="/feedback">Let us know</a>.</p>
+      <nav class="footer-links">
+        <a href="/about">About</a>
+        <a href="/how-we-check">How we check</a>
+        <a href="/install">Get the app</a>
+        <a href="/privacy">Privacy Policy</a>
+        <a href="/terms">Terms of Service</a>
+      </nav>
+    </div>
+  </div>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.112.3/dist/umd/supabase.js" integrity="sha384-qafw21c/iciq0VXsi9FzkfoQv5I/V0iqE4lSNcKXPnW9/UTJLnv5CcN4FHxVLnKg" crossorigin="anonymous"></script>
+<script src="supabase-auth.js"></script>
+<script src="beta-banner.js"></script>
 
 </body>
 </html>
