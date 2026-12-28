@@ -82,9 +82,9 @@ row is lowercase.
 | `long_description` | A paragraph for the detail page: what the work is like, what to expect, who it fits. |
 | `category` | **lowercase, comma-separated.** Existing values: `environment`, `food`, `community`, `animals` |
 | `age_display` | Human-readable, e.g. `14+ solo (12–13 w/ adult)` |
-| `age_min` | Integer only, the lowest age that can attend at all. Blank if all ages. |
-| `age_condition` | Range where extra conditions apply, e.g. `12-13` |
-| `age_filter` | Matches the card's filter attribute, e.g. `14+`, `8-12`, `all`, `varies` |
+| `age_min` | Integer only, the lowest age that can attend at all, **including with an adult**. `1` if any age can come with an adult. Blank if all ages. |
+| `age_condition` | The ages that need an adult with them, as a **plain range** like `12-13`, never a sentence (the database refuses anything else). Blank when no age does. It highlights the part of `age_display` in brackets, so `age_display` needs one that states the adult rule. Waivers and other rules go in `card_note`. |
+| `age_filter` | **Every** age that can attend, with or without an adult: `14+`, `12-18`, `all` or `varies` (the database refuses anything else). For `14+ solo (12–13 w/ adult)` it is `12+`. |
 | `when` | e.g. `Saturdays, 9 am–12 pm` or `Rotating weekday events` |
 | `where` | Short human label, e.g. `Bellevue` or `Eastside parks` |
 | `address` | Full street address. Blank only if genuinely rotating. |

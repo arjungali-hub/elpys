@@ -7,6 +7,49 @@ lives in the Claude Project itself, not this repo, and is the narrative canonica
 doc) — this file is the raw log a Cowork session pulls from when refreshing that
 doc, not a replacement for it.
 
+## 2026-12-28 — "With an adult" age text highlights again, and can't silently break
+
+Branch `claude/project-thread-bi8gvr`, straight to `main`. Krish asked why the
+Sammamish MLK Day card had no highlight at age 13.
+
+**Cause:** the homepage reads `age_condition` as a range ("8-13"). Rows 151,
+152, 158, 159 and 160, added directly to the table on Dec 16-20, had a sentence
+there and an empty `age_filter`. The submit form and admin panel can't write
+either column, so only direct inserts could do this.
+
+**Data (old -> new):**
+- 151 Sammamish MLK: `age_condition` "13 and under need an adult with them" ->
+  `8-13`, `age_filter` null -> `8+`. Ages are the listing's own; the city's
+  Galaxy page wouldn't load from the cloud to re-read them (the row was already
+  queued for a browser check).
+- 152 Bellevue MLK: was hidden from under-14s (`age_min` 14), though EarthCorps'
+  event page only asks that they come with an adult, and its "what to expect"
+  page says all ages are welcome. `age_min` 14 -> 1, `age_condition` "14-17
+  without a parent bring a printed Youth Waiver" -> `1-13`, `age_filter` null ->
+  `all`, `age_display` "14+ on your own (under 14 with an adult)" -> "14+ solo
+  (13 and under w/ adult)". `card_note` now states the adult rule too.
+- 158 Redmond farm: `age_condition` "Under 16, a parent or guardian checks you
+  in and out at the barn" -> null (already in `card_note`), `age_filter` null ->
+  `12-18`, so it no longer shows for 19 and up.
+- 159 Lunar New Year: `age_condition` "Under 18, a parent or guardian signs the
+  volunteer agreement. 15 and under are not accepted" -> null (already in
+  `card_note`), `age_filter` null -> `16+`.
+- 160 Salmon Hatchery: `age_condition` "Under 14 cannot register right now while
+  WDFW updates its youth policy" -> null (moved to `admin_notes`),
+  `age_filter` null -> `14+`.
+- 142 Sophia Way Shelter Assistant (unpublished), same gap: `age_display`
+  "13-17 with guardian, otherwise 18+" -> "18+ solo (13–17 w/ guardian)",
+  `age_condition` null -> `13-17`, `age_filter` null -> `13+`.
+
+**Prevention:** migration `20261228000000_age_range_format.sql` (applied). The
+database refuses an `age_condition` that isn't a range, or an `age_filter` that
+isn't `all`, `varies`, `14+` or `12-18` style. The scout's `output-format.md`
+now spells the three age fields out.
+
+**Checked:** a sentence, a backwards range and "14 and up" are all refused. The
+homepage in Chromium, with a copy of the six affected and neighbouring rows, at
+ages 7, 8, 13, 14, 16, 18 and 19: right cards, right highlights.
+
 ## 2026-12-28 — "Get the app" opens the browser's install prompt on a computer
 
 Branch `claude/project-thread-h83c8j`, straight to `main`. Krish's request.
