@@ -11,6 +11,7 @@
 // itself has stopped showing.
 
 const checkpoint = require('../lib/checkpoint');
+const listingPage = require('../lib/listingPage');
 
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -78,6 +79,9 @@ module.exports = async function handler(req, res) {
   // /api/checkpoint (vercel.json rewrites it here): the redirect back after
   // Vercel's security check. See lib/checkpoint.js for why it lives here.
   if (req.query && req.query.checkpoint === '1') return checkpoint(req, res);
+  // /<slug> (vercel.json's catch-all rewrites it here): a listing page with
+  // its listing already in the HTML. See lib/listingPage.js.
+  if (req.query && typeof req.query.listing === 'string') return listingPage(req, res);
   let listings = [];
   try {
     listings = await fetchSlugs();
