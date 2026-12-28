@@ -9,7 +9,10 @@ doc, not a replacement for it.
 
 ## 2026-12-28 — Elpys installs properly on phones, with instructions
 
-Branch `claude/project-thread-h83c8j`. Krish's request: make it easier to get
+Branch `claude/project-thread-h83c8j`, merged (PR 5) and live the same day.
+Checked on the live site: /install, the manifest and icons load, the tags are on
+the homepage, map and a listing page, a made-up address is still a 404, no
+console errors. Krish's request: make it easier to get
 Elpys as a phone app, find out if Android works, add instructions, and replace
 the "E on grey" icon.
 
