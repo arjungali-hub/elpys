@@ -33,10 +33,13 @@ test('every public page carries the manifest, the iPhone icon and a link to /ins
     assert.ok(html.includes('<link rel="manifest" href="/logos/elpys.webmanifest">'), p);
     assert.ok(html.includes('<link rel="apple-touch-icon" href="/logos/apple-touch-icon.png">'), p);
     assert.ok(html.includes('<a href="/install">Get the app</a>'), p);
+    assert.ok(html.includes('<script src="install-app.js" defer></script>'), p);
   }
 });
 
 test('/install is a reserved name, so it is not looked up as a listing', () => {
   assert.ok(read('vercel.json').includes('|install|'));
   assert.ok(read('middleware.js').includes('|install|'));
+  assert.ok(read('vercel.json').includes('|install-app\\\\.js|'));
+  assert.ok(read('middleware.js').includes('|install-app\\\\.js|'));
 });

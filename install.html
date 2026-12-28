@@ -3,18 +3,18 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Add Elpys to your phone — Elpys</title>
+  <title>Get the Elpys app — Elpys</title>
   <!-- seo:generated — canonical/og/twitter block. Absolute URLs are hard-coded
        to https://www.elpysvolunteering.com; if the domain ever changes again,
        every one of them must be updated together (grep for
        "seo:generated"). Server-side URLs come from lib/siteUrl.js. -->
-  <meta name="description" content="How to put Elpys on your iPhone or Android home screen so it opens like an app. Free, takes under a minute, no app store needed.">
+  <meta name="description" content="How to add Elpys to your iPhone, Android phone or computer so it opens like an app. Free, takes under a minute, no app store needed.">
   <link rel="canonical" href="https://www.elpysvolunteering.com/install">
   <meta name="theme-color" content="#111827">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Elpys">
-  <meta property="og:title" content="Add Elpys to your phone — Elpys">
-  <meta property="og:description" content="How to put Elpys on your iPhone or Android home screen so it opens like an app. Free, takes under a minute, no app store needed.">
+  <meta property="og:title" content="Get the Elpys app — Elpys">
+  <meta property="og:description" content="How to add Elpys to your iPhone, Android phone or computer so it opens like an app. Free, takes under a minute, no app store needed.">
   <meta property="og:url" content="https://www.elpysvolunteering.com/install">
   <meta property="og:image" content="https://www.elpysvolunteering.com/logos/elpys-og.png">
   <meta property="og:image:width" content="1200">
@@ -22,8 +22,8 @@
   <meta property="og:image:alt" content="Elpys — verified volunteer opportunities for teens">
   <meta property="og:locale" content="en_US">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Add Elpys to your phone — Elpys">
-  <meta name="twitter:description" content="How to put Elpys on your iPhone or Android home screen so it opens like an app. Free, takes under a minute, no app store needed.">
+  <meta name="twitter:title" content="Get the Elpys app — Elpys">
+  <meta name="twitter:description" content="How to add Elpys to your iPhone, Android phone or computer so it opens like an app. Free, takes under a minute, no app store needed.">
   <meta name="twitter:image" content="https://www.elpysvolunteering.com/logos/elpys-og.png">
   <meta name="twitter:image:alt" content="Elpys — verified volunteer opportunities for teens">
   <link rel="icon" type="image/svg+xml" href="logos/elpys-favicon.svg">
@@ -55,6 +55,8 @@
     .install-mine h2 { font-size: 1.125rem; font-weight: 700; letter-spacing: -0.01em; margin-bottom: 0.6rem; }
     .install-mine h2 span { font-size: 0.875rem; font-weight: 400; letter-spacing: 0; color: var(--muted); }
     .install-mine .install-steps { padding: 0; }
+    .install-mine[hidden], .install-phones-title[hidden] { display: none; }
+    .install-phones-title { font-size: 1.0625rem; font-weight: 700; letter-spacing: -0.01em; margin-top: 1rem; }
     /* Every other phone, smaller, below "Good to know". */
     .install-others[hidden] { display: none; }
     .install-others h2 { font-size: 0.875rem; font-weight: 700; color: var(--muted); margin: 1rem 0 0.25rem; }
@@ -66,6 +68,7 @@
     .install-more ul { padding-left: 1.25rem; display: flex; flex-direction: column; gap: 0.4rem; font-size: 0.9375rem; line-height: 1.55; }
   </style>
   <script src="analytics.js"></script>
+  <script src="install-app.js" defer></script>
 </head>
 <body>
 
@@ -90,9 +93,9 @@
     <a href="/" class="back-link">← Back to all opportunities</a>
     <div class="install-head">
       <img src="/logos/apple-touch-icon.png" width="64" height="64" alt="The Elpys app icon: a lit torch">
-      <h1>Add Elpys to your phone</h1>
+      <h1>Get the Elpys app</h1>
     </div>
-    <p class="install-intro">Put Elpys on your home screen and it opens full screen, like any other app. It's free, takes under a minute, and you don't need an app store.</p>
+    <p class="install-intro">Add Elpys to your phone or computer and it opens in its own window, like any other app. It's free, takes under a minute, and you don't need an app store.</p>
 
     <div class="install-body">
 
@@ -104,6 +107,45 @@
         <strong>Your browser can do this for you.</strong><br>
         <button type="button" class="btn" id="install-button">Install Elpys</button>
       </div>
+
+      <!-- Computers: the script below shows the one that fits the browser. -->
+      <div class="install-mine" id="install-computer-chrome" hidden>
+        <h2>This computer <span>using Chrome</span></h2>
+        <div class="install-steps">
+          <ol>
+            <li>Click the <strong>three dots</strong> at the top right of Chrome.</li>
+            <li>Choose <strong>Cast, save, and share</strong>, then <strong>Install page as app</strong>.</li>
+            <li>Click <strong>Install</strong>. Elpys opens in its own window.</li>
+          </ol>
+          <p>If Chrome offers to open Elpys instead, it's already on this computer.</p>
+        </div>
+      </div>
+      <div class="install-mine" id="install-computer-edge" hidden>
+        <h2>This computer <span>using Edge</span></h2>
+        <div class="install-steps">
+          <ol>
+            <li>Click the <strong>three dots</strong> at the top right of Edge.</li>
+            <li>Choose <strong>More tools</strong>, then <strong>Apps</strong>, then <strong>Install this site as an app</strong>.</li>
+            <li>Click <strong>Install</strong>. Elpys opens in its own window.</li>
+          </ol>
+          <p>If Edge offers to open Elpys instead, it's already on this computer.</p>
+        </div>
+      </div>
+      <div class="install-mine" id="install-computer-safari" hidden>
+        <h2>This Mac <span>using Safari</span></h2>
+        <div class="install-steps">
+          <ol>
+            <li>In the menu bar at the top of the screen, click <strong>File</strong>, then <strong>Add to Dock</strong>.</li>
+            <li>Click <strong>Add</strong>. Elpys is now in your Dock.</li>
+          </ol>
+          <p>No “Add to Dock”? It needs macOS Sonoma or newer. You can use Chrome or Edge instead.</p>
+        </div>
+      </div>
+      <div class="install-mine" id="install-computer-other" hidden>
+        <h2>This computer</h2>
+        <div class="install-steps">Open this page in <strong>Chrome</strong> or <strong>Edge</strong> and click <strong>Install Elpys</strong>.</div>
+      </div>
+      <h2 class="install-phones-title" id="install-phones-title" hidden>On your phone</h2>
 
       <details class="install-device" id="install-ios-safari">
         <summary>iPhone or iPad <span>using Safari</span></summary>
@@ -158,7 +200,7 @@
           <li>It's the same Elpys as the website, so you always see the latest listings and never have to update it.</li>
           <li>You need an internet connection to use it.</li>
           <li>If you have an account, you may need to log in once more the first time you open it.</li>
-          <li>To remove it, press and hold the icon, then delete it like any other app.</li>
+          <li>To remove it from a phone, press and hold the icon, then delete it like any other app.</li>
           <li>Added Elpys before and the icon is a plain letter? Delete that one and add it again to get the new icon.</li>
         </ul>
       </div>
@@ -172,9 +214,10 @@
 </div>
 
 <script>
-  // In the HTML every set of steps is a closed section, and that is what a
-  // computer shows. On a phone, the matching set becomes plain text at the top
-  // and the rest move, smaller, below "Good to know". Runs here rather than at
+  // In the HTML every phone's steps are a closed section. On a computer they stay
+  // that way, below the steps for its browser. On a phone, the matching set
+  // becomes plain text at the top and the rest move, smaller, below "Good to
+  // know". The "Install Elpys" button is install-app.js's. Runs here rather than at
   // the end of the page so nothing jumps after it has been drawn.
   (function () {
     var ua = navigator.userAgent;
@@ -211,24 +254,13 @@
         d.replaceWith(mine);
       });
       others.hidden = false;
+    } else {
+      show(/Edg\//.test(ua) ? 'install-computer-edge'
+        : /Chrome\//.test(ua) ? 'install-computer-chrome'
+        : /Macintosh.*Safari\//.test(ua) ? 'install-computer-safari'
+        : 'install-computer-other');
+      show('install-phones-title');
     }
-
-    // Chrome, Edge and Samsung's browser fire this once they are willing to
-    // install (Chrome waits for a tap and ~30 seconds on the site), so the
-    // button appears only when it will actually work. Safari never fires it.
-    var deferred = null;
-    addEventListener('beforeinstallprompt', function (e) {
-      e.preventDefault();
-      deferred = e;
-      show('install-prompt');
-    });
-    document.getElementById('install-button').addEventListener('click', function () {
-      if (!deferred) return;
-      deferred.prompt();
-      // One use per event: the browser sends a new one if they say no.
-      deferred = null;
-      document.getElementById('install-prompt').hidden = true;
-    });
   })();
 </script>
 

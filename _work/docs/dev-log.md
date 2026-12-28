@@ -7,6 +7,25 @@ lives in the Claude Project itself, not this repo, and is the narrative canonica
 doc) — this file is the raw log a Cowork session pulls from when refreshing that
 doc, not a replacement for it.
 
+## 2026-12-28 — "Get the app" opens the browser's install prompt on a computer
+
+Branch `claude/project-thread-h83c8j`, straight to `main`. Krish's request.
+- New `install-app.js`, loaded (deferred) by all 14 public pages. It keeps the
+  browser's `beforeinstallprompt` event, and on a computer the footer's "Get the
+  app" link opens that prompt on the page you're on. Chrome 159 fired the event
+  within 0.7 s of opening the live site, with no click needed first.
+- With no event (Safari, Firefox, already installed, or the prompt was just
+  turned down) the link goes to `/install`. Phones always go to `/install`.
+- The event works once, so `/install`'s own "Install Elpys" button moved into
+  the same file.
+- `/install` now has computer steps too: Chrome, Edge, Safari on a Mac, and
+  "open this in Chrome or Edge" for anything else. The one for the visitor's
+  browser shows first, and the phone sections follow under "On your phone".
+  Steps checked against Google, Microsoft and Apple's help pages. Heading is now
+  "Get the Elpys app".
+- `install-app.js` added to the reserved names in `vercel.json` and
+  `middleware.js`, and to `lib/listingPage.js`'s versioned files.
+
 ## 2026-12-28 — /install: your phone's steps as plain text, the others below
 
 Branch `claude/project-thread-h83c8j`, straight to `main`. Krish's request, and
