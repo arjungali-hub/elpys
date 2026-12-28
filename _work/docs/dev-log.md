@@ -18,11 +18,13 @@ Branch `claude/project-thread-h83c8j`, straight to `main`. Krish's request.
   turned down) the link goes to `/install`. Phones always go to `/install`.
 - The event works once, so `/install`'s own "Install Elpys" button moved into
   the same file.
-- `/install` now has computer steps too: Chrome, Edge, Safari on a Mac, and
-  "open this in Chrome or Edge" for anything else. The one for the visitor's
-  browser shows first, and the phone sections follow under "On your phone".
-  Steps checked against Google, Microsoft and Apple's help pages. Heading is now
-  "Get the Elpys app".
+- On a computer `/install` shows no phone steps. If the browser can install, it
+  shows only the "Install Elpys" button. Otherwise it shows how to do it there:
+  Chrome and Edge (already installed, or the prompt was turned down), Safari on
+  a Mac, Firefox 143+ on Windows, and "open this in Chrome or Edge" for the
+  rest. Steps checked against Google, Microsoft, Apple and Mozilla's help pages.
+  Heading is now "Get the Elpys app". (For a few minutes, f8ee09f, the phone
+  sections still showed below the computer steps.)
 - `install-app.js` added to the reserved names in `vercel.json` and
   `middleware.js`, and to `lib/listingPage.js`'s versioned files.
 

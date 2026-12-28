@@ -55,8 +55,9 @@
     .install-mine h2 { font-size: 1.125rem; font-weight: 700; letter-spacing: -0.01em; margin-bottom: 0.6rem; }
     .install-mine h2 span { font-size: 0.875rem; font-weight: 400; letter-spacing: 0; color: var(--muted); }
     .install-mine .install-steps { padding: 0; }
-    .install-mine[hidden], .install-phones-title[hidden] { display: none; }
-    .install-phones-title { font-size: 1.0625rem; font-weight: 700; letter-spacing: -0.01em; margin-top: 1rem; }
+    .install-mine[hidden], .install-device[hidden], .install-more li[hidden] { display: none; }
+    /* On a computer the button does the whole job, so no steps beside it. */
+    #install-prompt:not([hidden]) ~ .install-computer { display: none; }
     /* Every other phone, smaller, below "Good to know". */
     .install-others[hidden] { display: none; }
     .install-others h2 { font-size: 0.875rem; font-weight: 700; color: var(--muted); margin: 1rem 0 0.25rem; }
@@ -109,7 +110,7 @@
       </div>
 
       <!-- Computers: the script below shows the one that fits the browser. -->
-      <div class="install-mine" id="install-computer-chrome" hidden>
+      <div class="install-mine install-computer" id="install-computer-chrome" hidden>
         <h2>This computer <span>using Chrome</span></h2>
         <div class="install-steps">
           <ol>
@@ -120,7 +121,7 @@
           <p>If Chrome offers to open Elpys instead, it's already on this computer.</p>
         </div>
       </div>
-      <div class="install-mine" id="install-computer-edge" hidden>
+      <div class="install-mine install-computer" id="install-computer-edge" hidden>
         <h2>This computer <span>using Edge</span></h2>
         <div class="install-steps">
           <ol>
@@ -131,7 +132,7 @@
           <p>If Edge offers to open Elpys instead, it's already on this computer.</p>
         </div>
       </div>
-      <div class="install-mine" id="install-computer-safari" hidden>
+      <div class="install-mine install-computer" id="install-computer-safari" hidden>
         <h2>This Mac <span>using Safari</span></h2>
         <div class="install-steps">
           <ol>
@@ -141,11 +142,20 @@
           <p>No “Add to Dock”? It needs macOS Sonoma or newer. You can use Chrome or Edge instead.</p>
         </div>
       </div>
-      <div class="install-mine" id="install-computer-other" hidden>
+      <div class="install-mine install-computer" id="install-computer-firefox" hidden>
+        <h2>This computer <span>using Firefox</span></h2>
+        <div class="install-steps">
+          <ol>
+            <li>Click the <strong>web apps icon</strong> in the address bar.</li>
+            <li>If Firefox asks to pin Elpys to your taskbar, click <strong>Yes</strong>. Elpys is now in your Start menu.</li>
+          </ol>
+          <p>No icon? Update Firefox and make sure you're not in a private window, or open this page in Chrome or Edge.</p>
+        </div>
+      </div>
+      <div class="install-mine install-computer" id="install-computer-other" hidden>
         <h2>This computer</h2>
         <div class="install-steps">Open this page in <strong>Chrome</strong> or <strong>Edge</strong> and click <strong>Install Elpys</strong>.</div>
       </div>
-      <h2 class="install-phones-title" id="install-phones-title" hidden>On your phone</h2>
 
       <details class="install-device" id="install-ios-safari">
         <summary>iPhone or iPad <span>using Safari</span></summary>
@@ -200,8 +210,8 @@
           <li>It's the same Elpys as the website, so you always see the latest listings and never have to update it.</li>
           <li>You need an internet connection to use it.</li>
           <li>If you have an account, you may need to log in once more the first time you open it.</li>
-          <li>To remove it from a phone, press and hold the icon, then delete it like any other app.</li>
-          <li>Added Elpys before and the icon is a plain letter? Delete that one and add it again to get the new icon.</li>
+          <li class="install-phone-only">To remove it, press and hold the icon, then delete it like any other app.</li>
+          <li class="install-phone-only">Added Elpys before and the icon is a plain letter? Delete that one and add it again to get the new icon.</li>
         </ul>
       </div>
 
@@ -214,11 +224,11 @@
 </div>
 
 <script>
-  // In the HTML every phone's steps are a closed section. On a computer they stay
-  // that way, below the steps for its browser. On a phone, the matching set
-  // becomes plain text at the top and the rest move, smaller, below "Good to
-  // know". The "Install Elpys" button is install-app.js's. Runs here rather than at
-  // the end of the page so nothing jumps after it has been drawn.
+  // In the HTML every phone's steps are a closed section. On a phone, the
+  // matching set becomes plain text at the top and the rest move, smaller, below
+  // "Good to know". On a computer they are hidden, and the "Install Elpys"
+  // button (install-app.js) or the steps for that browser show instead. Runs
+  // here rather than at the end of the page so nothing jumps after it is drawn.
   (function () {
     var ua = navigator.userAgent;
     var show = function (id) { document.getElementById(id).hidden = false; };
@@ -255,11 +265,17 @@
       });
       others.hidden = false;
     } else {
-      show(/Edg\//.test(ua) ? 'install-computer-edge'
-        : /Chrome\//.test(ua) ? 'install-computer-chrome'
+      // A computer: no phone steps at all. Chrome and Edge get the "Install
+      // Elpys" button within a second or so, so their steps wait a moment and
+      // only stay if no button came (Elpys already installed, for example).
+      document.querySelectorAll('.install-device, .install-phone-only').forEach(function (el) { el.hidden = true; });
+      var chromium = /Chrome\//.test(ua);
+      var steps = /Edg\//.test(ua) ? 'install-computer-edge'
+        : chromium ? 'install-computer-chrome'
+        : /Firefox\//.test(ua) && /Windows/.test(ua) ? 'install-computer-firefox'
         : /Macintosh.*Safari\//.test(ua) ? 'install-computer-safari'
-        : 'install-computer-other');
-      show('install-phones-title');
+        : 'install-computer-other';
+      setTimeout(function () { show(steps); }, chromium ? 1500 : 0);
     }
   })();
 </script>
