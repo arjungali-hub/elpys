@@ -9,8 +9,8 @@ doc, not a replacement for it.
 
 ## 2026-12-28 — Listing pages no longer wait on a slow database
 
-Branch `claude/project-thread-1k6qwm`. **Not live yet: waiting for Krish's yes
-after the preview results below.** Krish's request: stop the "middleware: slug
+Branch `claude/project-thread-1k6qwm`. Merged (PR 3) and live
+2026-12-28 on Krish's yes, after the preview results below. Krish's request: stop the "middleware: slug
 list unavailable" timeouts (19 on Dec 21-28, 7 people) from holding a page for
 up to ~5 s, on every page they open during a blip.
 
