@@ -26,7 +26,8 @@ Branch `claude/project-thread-h83c8j`, straight to `main`. Krish's request.
   Heading is now "Get the Elpys app". (For a few minutes, f8ee09f, the phone
   sections still showed below the computer steps.)
 - Under Claude in Chrome the install prompt closes itself within ~20 ms, so it
-  can't be checked that way. Krish tried it by hand the same day: it is good.
+  can't be checked that way. Not yet confirmed by a real click on a computer.
+- Krish tried it on an iPad the same day: it is good.
 - `install-app.js` added to the reserved names in `vercel.json` and
   `middleware.js`, and to `lib/listingPage.js`'s versioned files.
 
