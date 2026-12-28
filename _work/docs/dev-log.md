@@ -48,7 +48,7 @@ up to ~5 s, on every page they open during a blip.
 
 **Tests:** new `test/slug-list.test.js` (16). Full suite 131/131.
 
-**Preview numbers** (Krish's Chrome, near Vercel's pdx1; time until the
+**Preview numbers, before PR 4 was merged in** (Krish's Chrome, near Vercel's pdx1; time until the
 response starts, for /sophia-way):
 
 | | Before | After |
@@ -64,7 +64,7 @@ iad1 for these.
 "Before" was measured on four older deployments with the old middleware, one
 first request each; samples are few, so read them as rough sizes.
 
-**Outage drill.** No env var was touched: a temporary preview-only commit
+**Outage drill, before PR 4 was merged in.** No env var was touched: a temporary preview-only commit
 (afee34f, reverted in 6a331f5) made the endpoint hang, then fail, on a clock.
 - Supabase hanging: a listing on a cold instance waited 62-83 ms for the check
   (STALE copy, 206-261 ms to first byte). A made-up URL waited 801 ms, then
@@ -78,6 +78,31 @@ console errors; /this-listing-does-not-exist-xyz is a 404; /opportunities-detail
 shows "No opportunity specified"; /admin-approve, /admin-features,
 /admin-review, /review and /analytics-review end up on /admin-login signed out;
 the matcher can't match /api/* (tested).
+
+**Re-done on top of "Listing pages arrive with their listing in the HTML"
+(entry below, PR 4, merged while this waited).** Listing pages now come from a
+function that reads Supabase, so the drill was run again on the merged code,
+with both lookups failing.
+- It found a problem already live from PR 4: on a failed lookup
+  `lib/listingPage.js` answered 200 with the plain template, and Vercel's CDN
+  dropped its good copy (stale-if-error only covers a 5xx). After one failed
+  refresh /sophia-way went from STALE, 133 ms, to MISS, 1723 ms, without the
+  listing in the HTML.
+- Fix, in `lib/listingPage.js`: a database failure sends the same plain template
+  (still with `?v=` assets) as a 503, `no-store`, and that instance doesn't try
+  again for 30 s. A template mismatch is a code bug, not an outage, and stays a
+  200. Browsers show a 503 body as normal; Google reads it as "come back later".
+- `?listing` is checked before `?slugs`, so `/some-listing?slugs=1` is still the
+  listing.
+
+Merged code, same browser, first byte: first request on a new deployment 852 and
+1012 ms; cold instance 164-208 ms with the page already in the CDN, 369-373 ms
+without; warm 127-162 ms. Outage, listing with a saved copy: 139-255 ms, STALE,
+listing in the HTML, still so after repeated failed refreshes and across both
+hanging and failing. Outage, listing with no saved copy in that region: 1744 ms
+once while Supabase hangs, then 177 ms, as the plain template with a 503. A
+made-up URL: 986 ms once, then 174 ms, a 503. Tests 144/144. The drill commits
+(1e37f96, 2c26cd9) are reverted.
 
 ## 2026-12-28 — Listing pages arrive with their listing in the HTML
 
