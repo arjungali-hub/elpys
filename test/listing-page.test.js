@@ -81,18 +81,47 @@ test('no live listing by that slug: the real 404 page', async () => {
   assert.strictEqual(res.body, NOT_FOUND);
 });
 
-test('database error: the plain template, 200, not cached (the page fetches for itself)', async () => {
+test('database error: the plain template as a 503, not cached (the page fetches for itself, the CDN keeps its good copy)', async () => {
   for (const f of [async () => ({ ok: false, status: 503, json: async () => ({}) }), async () => { throw new Error('timeout'); }]) {
     const res = fakeRes();
     const origErr = console.error; console.error = () => {};
     try {
-      await listingPage({ query: { listing: ROW.slug } }, res, deps({ fetch: f }));
+      await listingPage({ query: { listing: ROW.slug } }, res, deps({ fetch: f, outage: { until: 0 } }));
     } finally { console.error = origErr; }
-    assert.strictEqual(res.statusCode, 200);
+    assert.strictEqual(res.statusCode, 503);
     assert.strictEqual(res.headers['cache-control'], 'no-store');
     assert.ok(!res.body.includes('<script id="listing-data"'));
     assert.ok(res.body.includes('src="supabase-client.js?v=abc123"'));
   }
+});
+
+test('after a failed lookup, nobody waits for another one for 30 seconds', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1_800_000_000_000 });
+  const origErr = console.error; console.error = () => {};
+  t.after(() => { console.error = origErr; });
+  let up = false, lookups = 0;
+  const d = deps({ outage: { until: 0 }, fetch: async () => {
+    lookups++;
+    if (!up) throw new Error('timeout');
+    return { ok: true, status: 200, json: async () => [ROW] };
+  } });
+  const visit = async () => { const res = fakeRes(); await listingPage({ query: { listing: ROW.slug } }, res, d); return res.statusCode; };
+  assert.deepStrictEqual([await visit(), await visit()], [503, 503]);
+  assert.strictEqual(lookups, 1);
+  up = true;
+  t.mock.timers.tick(31_000);
+  assert.strictEqual(await visit(), 200);
+  assert.strictEqual(lookups, 2);
+});
+
+test('a template that no longer fits is served plain as a 200, not as an outage', async () => {
+  const origErr = console.error; console.error = () => {};
+  const res = fakeRes();
+  try {
+    await listingPage({ query: { listing: ROW.slug } }, res, deps({ fetch: okJson([ROW]), template: TEMPLATE.replace('<title>Elpys</title>', ''), outage: { until: 0 } }));
+  } finally { console.error = origErr; }
+  assert.strictEqual(res.statusCode, 200);
+  assert.strictEqual(res.headers['cache-control'], 'no-store');
 });
 
 test('the query asks the same "is it live" question as the sitemap and middleware', () => {
