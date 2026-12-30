@@ -9,6 +9,7 @@ const { checkAdminPassword, adminSessionCookie } = require('../lib/adminAuth');
 const { geocodeAddress }     = require('../lib/geocode');
 const { gateReasons, humanIrsCheck, VERIFY_ACTION_REASONS } = require('../lib/verificationGate');
 const { nameKey }            = require('../lib/nameMatch');
+const { orderCategories, cleanCardDescription } = require('../lib/listingFields');
 
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -419,6 +420,21 @@ module.exports = async function handler(req, res) {
       }
       if (Object.keys(updates).length === 0) {
         return res.status(400).json({ error: 'No fields to update' });
+      }
+
+      // Same card-description limit as /submit, so an edit can't put back a
+      // description that runs past the card's two lines.
+      if (updates.description !== undefined) {
+        const d = cleanCardDescription(updates.description);
+        if (d.error) return res.status(400).json({ error: d.error });
+        updates.description = d.value;
+      }
+      // Main category first, the others after it alphabetically (the panel
+      // already sends that order; this keeps any other caller in line).
+      if (updates.category !== undefined) {
+        const cats = orderCategories(updates.category);
+        if (!cats.length) return res.status(400).json({ error: 'Pick at least one category.' });
+        updates.category = cats.join(', ');
       }
 
       // cover_image_url/gallery_image_urls: null/empty clears them (removing a

@@ -89,6 +89,7 @@ function supabaseHeaders(extra) {
 // admin edits an address after the fact.
 const { geocodeAddress } = require('../lib/geocode');
 const { sendVisitorAlert, submissionAlert } = require('../lib/adminAlert');
+const { orderCategories, cleanCardDescription } = require('../lib/listingFields');
 
 // Only http(s) and mailto links are accepted. Escaping stops an attribute
 // breakout wherever this is rendered, but `javascript:` needs no quotes at all,
@@ -293,15 +294,20 @@ async function handleSubmit(req, res) {
   }
   const signupSteps = steps.join(' | ');
 
+  // The card shows the description in two lines; longer text was cut off
+  // with "…". The form stops typing at the limit; this refuses anything that
+  // gets past it (an old cached copy of the form, or a direct request).
+  const cardDesc = cleanCardDescription(body.description);
+  if (cardDesc.error) {
+    return res.status(400).json({ error: cardDesc.error });
+  }
+
   // category is a TEXT column storing lowercase, comma-separated values, e.g.
-  // "community, food". Accept "·" as a separator as well, which is how the
-  // published rows are rendered and how the old form joined them.
-  const category = String(body.category == null ? '' : body.category)
-    .split(/\s*[·,]\s*/)
-    .map(c => c.trim().toLowerCase())
-    .filter(Boolean)
-    .sort()
-    .join(', ');
+  // "environment, community". The first one is the main category the
+  // submitter picked (shown first, picks the fallback picture); the others
+  // follow alphabetically. Accept "·" as a separator as well, which is how
+  // the published rows are rendered and how an old form joined them.
+  const category = orderCategories(body.category).join(', ');
   if (!category) {
     return res.status(400).json({ error: 'Missing required field: category' });
   }
@@ -385,7 +391,7 @@ async function handleSubmit(req, res) {
 
   const payload = {
     name:               String(body.name).trim().slice(0, 200),
-    description:        String(body.description).trim().slice(0, 1000),
+    description:        cardDesc.value,
     long_description:   body.long_description ? String(body.long_description).trim().slice(0, 5000) : null,
     category:           category.slice(0, 100),
     age_display:        String(body.age_display).trim().slice(0, 100),

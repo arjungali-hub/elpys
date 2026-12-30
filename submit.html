@@ -75,6 +75,12 @@
     }
     .field textarea { min-height: 100px; resize: vertical; line-height: 1.5; }
     .field textarea.steps-area { min-height: 130px; }
+    /* The card description: one short sentence, so a two-line box. */
+    .field textarea.short-area { min-height: 0; }
+    .char-count { font-size: 0.75rem; color: var(--muted); align-self: flex-end; font-variant-numeric: tabular-nums; }
+    .char-count.at-limit { color: var(--body); font-weight: 600; }
+    fieldset.field > .legend-hint { display: block; margin-bottom: 0.5rem; }
+    .checkbox-label.is-main { color: var(--muted); cursor: default; }
 
     .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
     @media (max-width: 480px) { .field-row { grid-template-columns: 1fr; } }
@@ -221,8 +227,10 @@
 
       <div class="field">
         <label for="f-description">Card description <span aria-hidden="true">*</span></label>
-        <span class="hint">1–2 sentences shown on the listing card and map popup. Keep it short and specific.</span>
-        <textarea id="f-description" name="description" required placeholder="e.g. Help set up vendor tents, assist shoppers at the info booth, and support market staff at Bellevue's weekly outdoor farmers market."></textarea>
+        <span class="hint" id="f-description-hint">One short sentence for the listing card, up to 60 characters so it shows in full. Save the details for the full description below.</span>
+        <textarea id="f-description" name="description" class="short-area" rows="2" required maxlength="60" aria-describedby="f-description-hint" placeholder="e.g. Set up tents and help shoppers at the farmers market."></textarea>
+        <span class="char-count" id="f-description-count" aria-hidden="true">0 / 60</span>
+        <span class="sr-only" id="f-description-live" aria-live="polite"></span>
       </div>
 
       <div class="field">
@@ -232,13 +240,26 @@
       </div>
 
       <fieldset class="field">
-        <legend>Category <span aria-hidden="true">*</span></legend>
+        <legend>Main category <span aria-hidden="true">*</span></legend>
+        <span class="hint legend-hint">Shown first on the listing card. If you don't upload a cover photo, it also picks the card's picture.</span>
+        <div class="checkbox-group" id="f-main-category">
+          <label class="checkbox-label"><input type="radio" name="main_category" value="Animals" /> Animals</label>
+          <label class="checkbox-label"><input type="radio" name="main_category" value="Community" /> Community</label>
+          <label class="checkbox-label"><input type="radio" name="main_category" value="Environment" /> Environment</label>
+          <label class="checkbox-label"><input type="radio" name="main_category" value="Food" /> Food</label>
+          <label class="checkbox-label"><input type="radio" name="main_category" id="main-other-radio" value="__other__" /> Other: <input type="text" id="main-other-text" aria-label="Main category name" placeholder="e.g. Education" style="margin-left:0.35rem;font-family:inherit;font-size:0.9375rem;border:1px solid var(--border);border-radius:var(--radius);padding:0.2rem 0.5rem;width:160px;display:none;" /></label>
+        </div>
+      </fieldset>
+
+      <fieldset class="field">
+        <legend>Other categories (optional)</legend>
+        <span class="hint legend-hint">Anything else that fits. These show after the main one.</span>
         <div class="checkbox-group" id="f-category">
           <label class="checkbox-label"><input type="checkbox" name="category" value="Animals" /> Animals</label>
           <label class="checkbox-label"><input type="checkbox" name="category" value="Community" /> Community</label>
           <label class="checkbox-label"><input type="checkbox" name="category" value="Environment" /> Environment</label>
           <label class="checkbox-label"><input type="checkbox" name="category" value="Food" /> Food</label>
-          <label class="checkbox-label"><input type="checkbox" name="category" id="cat-other-check" value="__other__" /> Other: <input type="text" id="cat-other-text" placeholder="e.g. Education" style="margin-left:0.35rem;font-family:inherit;font-size:0.9375rem;border:1px solid var(--border);border-radius:var(--radius);padding:0.2rem 0.5rem;width:160px;display:none;" /></label>
+          <label class="checkbox-label"><input type="checkbox" name="category" id="cat-other-check" value="__other__" /> Other: <input type="text" id="cat-other-text" aria-label="Other category names, separated by commas" placeholder="e.g. Education" style="margin-left:0.35rem;font-family:inherit;font-size:0.9375rem;border:1px solid var(--border);border-radius:var(--radius);padding:0.2rem 0.5rem;width:160px;display:none;" /></label>
         </div>
       </fieldset>
 
@@ -523,6 +544,53 @@
     if (this.checked) txt.focus();
   });
 
+  // ── Main category ──
+  // One main category (radio), then any others (checkboxes). The main one is
+  // stored first: it leads the card's category label and picks the fallback
+  // picture. Its own box under "Other categories" is greyed out and unticked,
+  // since it's already chosen.
+  const catForm = document.getElementById('submit-form');
+  function syncMainCategory(focusOther) {
+    const picked = catForm.querySelector('input[name="main_category"]:checked');
+    const mainVal = picked ? picked.value : null;
+    const mainOtherText = document.getElementById('main-other-text');
+    mainOtherText.style.display = mainVal === '__other__' ? 'inline-block' : 'none';
+    if (mainVal === '__other__' && focusOther) mainOtherText.focus();
+    catForm.querySelectorAll('input[name="category"]').forEach(box => {
+      if (box.value === '__other__') return;
+      const isMain = box.value === mainVal;
+      if (isMain) box.checked = false;
+      box.disabled = isMain;
+      box.closest('label').classList.toggle('is-main', isMain);
+    });
+  }
+  catForm.querySelectorAll('input[name="main_category"]').forEach(r =>
+    r.addEventListener('change', e => syncMainCategory(e.isTrusted)));
+  syncMainCategory(false);
+
+  // ── Card description limit ──
+  // maxlength stops typing at CARD_DESCRIPTION_MAX (supabase-client.js; the
+  // server refuses anything longer). The counter shows how much is left, and
+  // a screen reader hears it only near the end, not on every key.
+  const descEl    = document.getElementById('f-description');
+  const descCount = document.getElementById('f-description-count');
+  const descLive  = document.getElementById('f-description-live');
+  descEl.maxLength = CARD_DESCRIPTION_MAX;
+  let descLiveMsg = '';
+  function updateDescCount() {
+    // Line breaks would show as spaces on the card anyway.
+    if (/\n/.test(descEl.value)) descEl.value = descEl.value.replace(/\s*\n\s*/g, ' ');
+    const n = descEl.value.length;
+    const left = CARD_DESCRIPTION_MAX - n;
+    descCount.textContent = n + ' / ' + CARD_DESCRIPTION_MAX + (left <= 0 ? ' (limit reached)' : '');
+    descCount.classList.toggle('at-limit', left <= 0);
+    const msg = left <= 0 ? 'Character limit reached.' : left <= 10 ? left + ' characters left.' : '';
+    if (msg !== descLiveMsg) { descLiveMsg = msg; descLive.textContent = msg; }
+  }
+  descEl.addEventListener('input', updateDescCount);
+  descEl.addEventListener('keydown', e => { if (e.key === 'Enter') e.preventDefault(); });
+  updateDescCount();
+
   // ── Weekly schedule picker (mirrors the availability grid on account.html) ──
   const SCHED_DAYS        = ['monday','tuesday','wednesday','thursday','friday','saturday','sunday'];
   const SCHED_DAY_ABBR    = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
@@ -678,12 +746,22 @@
         return;
       }
     }
-    const checkedCategories = Array.from(form.querySelectorAll('input[name="category"]:checked'));
-    if (checkedCategories.length === 0) {
-      showStatus('Please select at least one category.', 'error',
-        form.querySelector('input[name="category"]'));
+    if (descEl.value.trim().length > CARD_DESCRIPTION_MAX) {
+      showStatus('Please shorten the card description to ' + CARD_DESCRIPTION_MAX + ' characters or fewer.', 'error', descEl);
       return;
     }
+    const mainPicked = form.querySelector('input[name="main_category"]:checked');
+    if (!mainPicked) {
+      showStatus('Please pick a main category.', 'error',
+        form.querySelector('input[name="main_category"]'));
+      return;
+    }
+    const mainOtherText = document.getElementById('main-other-text').value.trim();
+    if (mainPicked.value === '__other__' && !mainOtherText) {
+      showStatus('Please fill in the main category name.', 'error', document.getElementById('main-other-text'));
+      return;
+    }
+    const checkedCategories = Array.from(form.querySelectorAll('input[name="category"]:checked'));
     const otherCheck = document.getElementById('cat-other-check');
     const otherText  = document.getElementById('cat-other-text').value.trim();
     if (otherCheck.checked && !otherText) {
@@ -713,16 +791,19 @@
       'cf-turnstile-response': turnstileToken,
       // Form fields
       name:                form.elements.name.value.trim(),
-      description:         form.elements.description.value.trim(),
+      description:         descEl.value.replace(/\s+/g, ' ').trim(),
       long_description:    form.elements.long_description.value.trim(),
       // Lowercase, comma-separated — the format the existing rows use
-      // ("community, food"). The card display uppercases it in CSS.
-      category:            checkedCategories
-                             .map(el => el.value === '__other__' ? otherText : el.value)
-                             .map(c => c.trim().toLowerCase())
-                             .filter(Boolean)
-                             .sort()
-                             .join(', '),
+      // ("environment, community"). The main category comes first and the
+      // others follow alphabetically (orderCategories, supabase-client.js;
+      // the server orders it the same way). "Other" may hold several names
+      // separated by commas.
+      category:            orderCategories(
+                             [mainPicked.value === '__other__' ? mainOtherText : mainPicked.value]
+                               .concat(checkedCategories.map(el => el.value === '__other__' ? otherText : el.value))
+                               .join(',')
+                               .toLowerCase()
+                           ).join(', '),
       age_display:         form.elements.age_display.value.trim(),
       age_min:             form.elements.age_min.value ? parseInt(form.elements.age_min.value, 10) : null,
       'when':              form.elements.when.value.trim(),

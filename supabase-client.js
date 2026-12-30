@@ -272,16 +272,40 @@ function _todayIso() {
 //                  (falls back to age_min + "+" if absent)
 //   card_note    — optional note shown below signup steps on the main-page card
 //   signup_label — button label, e.g. "Browse events →" (defaults to "Sign up →")
+// Longest card description, in characters: what fits in the card's two lines
+// on the narrowest card the site draws. lib/listingFields.js explains the
+// number and enforces it on the server; submit.html and admin-review.html
+// limit typing to it.
+const CARD_DESCRIPTION_MAX = 60;
+
+// A category value ("environment, community", "food·community", or an
+// array) as a list: the first entry kept first as the main category, the
+// others sorted alphabetically after it, duplicates (any case) dropped. Case
+// is kept as stored. api/submit.js and admin-review.html store categories in
+// this same order.
+function orderCategories(value) {
+  const list = (Array.isArray(value) ? value : String(value == null ? '' : value).split(/\s*[·,]\s*/))
+    .map(c => String(c).trim())
+    .filter(Boolean);
+  if (!list.length) return [];
+  const main = list[0];
+  const seen = new Set([main.toLowerCase()]);
+  const rest = [];
+  list.slice(1).forEach(c => {
+    const k = c.toLowerCase();
+    if (!seen.has(k)) { seen.add(k); rest.push(c); }
+  });
+  return [main].concat(rest.sort());
+}
+
 function _transformRow(row) {
   const slug = row.slug || _nameToSlug(row.name);
 
-  // Normalize category: split on · or ,, sort alphabetically, rejoin with ·
-  const normalizedCategory = (row.category || '')
-    .split(/\s*[·,]\s*/)
-    .map(c => c.trim())
-    .filter(Boolean)
-    .sort()
-    .join(' · ');
+  // Normalize category: split on · or ,, rejoin with ·. The first stored
+  // category is the listing's main one (picked first on /submit since
+  // 2026-12-30): it stays first, so it leads the card's pill and picks the
+  // fallback picture. The rest are sorted alphabetically after it.
+  const normalizedCategory = orderCategories(row.category).join(' · ');
 
   // data-tags: lowercase, · replaced by space, for filter matching
   const tags = normalizedCategory.toLowerCase().replace(/\s*·\s*/g, ' ').trim();
@@ -895,8 +919,8 @@ async function interestCategories() {
 // whether the scene is mirrored, so two listings in the same category don't
 // show the identical picture side by side, while a listing gets the same
 // picture on its card and on its own page. Gradient ids are numbered per call
-// because several of these sit on one page. The first category (after
-// _transformRow's alphabetical sort) picks the scene, as the old icons did.
+// because several of these sit on one page. The first category (the listing's
+// main one, which _transformRow keeps first) picks the scene.
 
 const FALLBACK_ART_SCENE_FOR = {
   environment: 'environment', outdoors: 'environment', nature: 'environment', parks: 'environment',

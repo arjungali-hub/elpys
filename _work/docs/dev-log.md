@@ -7,6 +7,53 @@ lives in the Claude Project itself, not this repo, and is the narrative canonica
 doc) — this file is the raw log a Cowork session pulls from when refreshing that
 doc, not a replacement for it.
 
+## 2026-12-30 — Card descriptions fit in two lines; main category on /submit
+
+Branch `claude/project-thread-52oodt`, straight to `main`. Krish asked for every
+card description to show in full (no "…"), a typing limit on /submit's card
+description, and one main category plus others on /submit.
+
+**The limit: 60 characters.** `.card-desc-clamp` shows two lines at 0.9rem. The
+narrowest card text is about 222-229px (a 320px phone, or the two-column layout
+at a 641px window with a scrollbar); 3-column desktop is 252-275px, a 360px
+phone 262px. Measured with Arial metrics (Liberation Sans; Segoe UI and Roboto
+are close): 60 characters fit two lines at 222px for every test sentence, 65
+already spills for some. Checked in the cloud browser at 1280 and 641 wide.
+
+**Data:** shortened `description` on all 23 published rows (no pending rows;
+unpublished and rejected rows left as they were), each 49-60 characters and
+checked to fit at 222px. `long_description` is unchanged, so detail pages are
+the same. Old values: `card-descriptions-restore-2026-12-30.sql` in the
+project's shared files. Examples: 92 Sammamish "Remove invasive plants, plant
+natives and build park trails."; 98 Sophia Way "Sort donations for women
+experiencing homelessness."
+
+**Code:**
+- `lib/listingFields.js` (new): `CARD_DESCRIPTION_MAX` = 60,
+  `cleanCardDescription()` (collapses whitespace, refuses blank or over 60),
+  `orderCategories()` (main first, others alphabetical, no repeats).
+- `api/submit.js`: refuses a description over 60 (was sliced at 1000); stores
+  categories main-first instead of sorting them all.
+- `api/admin.js` `update`: same description limit; categories main-first.
+- `submit.html`: description box `maxlength` 60 with a "n / 60" counter (screen
+  readers hear it only in the last 10), Enter blocked; "Main category" radios
+  (with Other) plus "Other categories (optional)" checkboxes, where the main
+  one's box greys out.
+- `admin-review.html`: same limit and counter on the edit form (an older,
+  longer description shows in full and must be shortened before saving); Main
+  category dropdown plus the other-category boxes.
+- `supabase-client.js`: `_transformRow` keeps the stored first category first
+  (was alphabetical), so it leads the card pill and picks the fallback art.
+- Not a database constraint: scout and weekly-check SQL insert rows directly,
+  and a CHECK would make those fail outright.
+
+**Visible change on three live cards:** their stored first category now leads.
+146 Kirkland Second Saturday and 149 Kirkland MLK: community -> environment
+(pill and picture); 160 Issaquah Salmon Hatchery: animals -> environment.
+
+Tests: `test/listing-fields.test.js` (new, 7); `alert-emails` now expects
+"Environment, Community". 154/154 pass.
+
 ## 2026-12-28 — "With an adult" age text highlights again, and can't silently break
 
 Branch `claude/project-thread-bi8gvr`, straight to `main`. Krish asked why the

@@ -62,7 +62,7 @@ test('a saved submission emails hello.elpys once, with the details and the revie
   assert.strictEqual(m.subject, 'New Elpys submission: Park Cleanup');
   for (const part of [m.html, m.text]) {
     assert.match(part, /Park Cleanup/);
-    assert.match(part, /Community, Environment/);
+    assert.match(part, /Environment, Community/);   // main category first
     assert.match(part, /One-time, 2099-05-01/);
     assert.match(part, /https:\/\/www\.elpysvolunteering\.com\/admin-review\?id=4242/);
     assert.doesNotMatch(part, /organizer@example\.org|555-0100/);

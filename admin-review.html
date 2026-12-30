@@ -131,6 +131,9 @@
                  font-weight: 400; color: var(--text-main); cursor: pointer; text-transform: none; }
     .cat-check input { width: auto; }
     .cat-other { margin-top: 0.35rem; }
+    .cat-check.is-main { color: var(--text-subtle); cursor: default; }
+    .desc-count { font-size: 0.6875rem; color: var(--text-subtle); align-self: flex-end; font-variant-numeric: tabular-nums; }
+    .desc-count.at-limit { color: var(--text-main); font-weight: 600; }
     /* Weekly schedule grid — mirrors the picker on the submit form */
     .sched-grid { display: grid; grid-template-columns: 2.6rem 1fr 1fr 1fr; gap: 3px; margin-top: 0.3rem; }
     .sched-head { font-size: 0.625rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
@@ -1000,7 +1003,7 @@
         efSelect('Section', 'e-section-' + row.id, row.section || 'online') +
         efCategories(row.id, row.category) +
         efSchedule(row.id, row.schedule) +
-        efArea('Card description', 'e-desc-' + row.id, esc(row.description || ''), false) +
+        efCardDesc(row.id, row.description || '') +
         efArea('Full description (detail page)', 'e-detaildesc-' + row.id, esc(row.long_description || ''), false) +
         efArea('Sign-up steps (one per line)', 'e-steps-' + row.id, esc(stepsText), false) +
         efArea('Card note', 'e-note-' + row.id, esc(row.card_note || ''), false) +
@@ -1472,29 +1475,77 @@
       .split(/\s*[·,]\s*/).map(c => c.trim().toLowerCase()).filter(Boolean);
   }
 
+  // Main category (a dropdown, or a typed name) plus any others. The main one
+  // is stored first: it leads the card's category label and picks the
+  // fallback picture when there's no cover photo. A listing's current first
+  // category is its main one.
   function efCategories(id, value) {
-    const current = splitCategories(value);
+    const current = orderCategories(splitCategories(value));
     const known   = CATEGORIES.map(c => c.toLowerCase());
-    const extras  = current.filter(c => known.indexOf(c) === -1);
+    const main    = current[0] || '';
+    const mainKnown = known.indexOf(main) !== -1;
+    const others  = current.slice(1);
+    const extras  = others.filter(c => known.indexOf(c) === -1);
+    const options = ['<option value=""' + (main ? '' : ' selected') + '>Pick one</option>']
+      .concat(CATEGORIES.map(c => {
+        const v = c.toLowerCase();
+        return '<option value="' + v + '"' + (main === v ? ' selected' : '') + '>' + c + '</option>';
+      }))
+      .concat(['<option value="__other__"' + (main && !mainKnown ? ' selected' : '') + '>Other…</option>'])
+      .join('');
     const boxes = CATEGORIES.map(c => {
       const v = c.toLowerCase();
-      return '<label class="cat-check"><input type="checkbox" data-cat="' + id + '" value="' + v + '"' +
-             (current.indexOf(v) !== -1 ? ' checked' : '') + '> ' + c + '</label>';
+      const isMain = v === main;
+      return '<label class="cat-check' + (isMain ? ' is-main' : '') + '"><input type="checkbox" data-cat="' + id + '" value="' + v + '"' +
+             (others.indexOf(v) !== -1 ? ' checked' : '') + (isMain ? ' disabled' : '') + '> ' + c + '</label>';
     }).join('');
-    return '<div class="edit-field full"><label>Category</label>' +
+    return '<div class="edit-field"><label for="e-cat-main-' + id + '">Main category</label>' +
+             '<select id="e-cat-main-' + id + '" data-cat-main="' + id + '">' + options + '</select>' +
+             '<input class="cat-other" id="e-cat-main-other-' + id + '" type="text" aria-label="Main category name" ' +
+               'placeholder="Main category name"' + (main && !mainKnown ? '' : ' hidden') +
+               ' value="' + esc(main && !mainKnown ? main : '') + '" />' +
+           '</div>' +
+           '<div class="edit-field"><label>Other categories</label>' +
              '<div class="cat-group">' + boxes + '</div>' +
              '<input class="cat-other" id="e-cat-other-' + id + '" type="text" ' +
                'placeholder="Anything else, comma-separated" value="' + esc(extras.join(', ')) + '" />' +
            '</div>';
   }
 
+  // Keeps the "Other categories" boxes in step with the main pick: the main
+  // one's box is greyed out and unticked, and "Other…" shows its name box.
+  document.addEventListener('change', e => {
+    const sel = e.target;
+    if (!sel.matches || !sel.matches('select[data-cat-main]')) return;
+    const id = sel.dataset.catMain;
+    const otherName = document.getElementById('e-cat-main-other-' + id);
+    if (otherName) {
+      otherName.hidden = sel.value !== '__other__';
+      if (!otherName.hidden && e.isTrusted) otherName.focus();
+    }
+    document.querySelectorAll('input[data-cat="' + id + '"]').forEach(b => {
+      const isMain = b.value === sel.value;
+      if (isMain) b.checked = false;
+      b.disabled = isMain;
+      b.closest('label').classList.toggle('is-main', isMain);
+    });
+  });
+
+  // [main, ...others] in stored order, or [] when no main category is picked.
   function readCategories(id) {
+    const sel = document.getElementById('e-cat-main-' + id);
+    if (!sel) return [];
+    const mainName = document.getElementById('e-cat-main-other-' + id);
+    const main = sel.value === '__other__'
+      ? splitCategories(mainName ? mainName.value : '')[0] || ''
+      : sel.value;
+    if (!main) return [];
     const boxes = Array.prototype.slice
       .call(document.querySelectorAll('input[data-cat="' + id + '"]:checked'))
       .map(b => b.value);
     const otherEl = document.getElementById('e-cat-other-' + id);
     const extras = otherEl ? splitCategories(otherEl.value) : [];
-    return boxes.concat(extras).filter((v, i, a) => a.indexOf(v) === i).sort();
+    return orderCategories([main].concat(boxes, extras));
   }
 
   // ── Weekly schedule grid ───────────────────────────────────────────────────
@@ -1548,6 +1599,34 @@
     return '<div class="edit-field"><label for="' + id + '">' + label + '</label>' +
            '<input id="' + id + '" type="' + type + '" value="' + value + '" /></div>';
   }
+  // Card description, limited to CARD_DESCRIPTION_MAX (supabase-client.js) so
+  // it fits the card's two lines; the API refuses longer text too. An older
+  // listing that is already longer shows its full text and the count in bold,
+  // and saving asks for it to be shortened first.
+  function efCardDesc(id, value) {
+    const fid = 'e-desc-' + id;
+    const n = String(value).length;
+    return '<div class="edit-field full">' +
+             '<label for="' + fid + '">Card description (up to ' + CARD_DESCRIPTION_MAX + ' characters)</label>' +
+             '<textarea id="' + fid + '" rows="2" data-desc-count="' + id + '"' +
+               (n <= CARD_DESCRIPTION_MAX ? ' maxlength="' + CARD_DESCRIPTION_MAX + '"' : '') + '>' + esc(value) + '</textarea>' +
+             '<span class="desc-count' + (n >= CARD_DESCRIPTION_MAX ? ' at-limit' : '') + '" id="e-desc-count-' + id + '">' +
+               n + ' / ' + CARD_DESCRIPTION_MAX + '</span>' +
+           '</div>';
+  }
+  document.addEventListener('input', e => {
+    const el = e.target;
+    if (!el.dataset || !el.dataset.descCount) return;
+    if (/\n/.test(el.value)) el.value = el.value.replace(/\s*\n\s*/g, ' ');
+    const n = el.value.length;
+    if (n <= CARD_DESCRIPTION_MAX) el.maxLength = CARD_DESCRIPTION_MAX;
+    const out = document.getElementById('e-desc-count-' + el.dataset.descCount);
+    if (out) {
+      out.textContent = n + ' / ' + CARD_DESCRIPTION_MAX;
+      out.classList.toggle('at-limit', n >= CARD_DESCRIPTION_MAX);
+    }
+  });
+
   function efArea(label, id, value, full) {
     return '<div class="edit-field' + (full ? ' full' : ' full') + '">' +
            '<label for="' + id + '">' + label + '</label>' +
@@ -1693,7 +1772,12 @@
     const clearable = (key, fid) => { const v = text(fid); if (v !== null) payload[key] = v || null; };
 
     set('name',             text('e-name-' + id));
-    set('description',      text('e-desc-' + id));
+    const descVal = text('e-desc-' + id);
+    if (descVal !== null && descVal.replace(/\s+/g, ' ').length > CARD_DESCRIPTION_MAX) {
+      setCardMsg(id, 'Shorten the card description to ' + CARD_DESCRIPTION_MAX + ' characters or fewer so it fits on the card.', '#111827');
+      return;
+    }
+    set('description',      descVal);
     // The column is long_description; sending detail_description silently
     // dropped every full-description edit, since the API ignores unknown keys.
     clearable('long_description', 'e-detaildesc-' + id);
@@ -1746,9 +1830,9 @@
     // Category comes from the checkboxes plus anything in the "other" box.
     // Refuse to save it away entirely rather than blank a required field.
     const cats = readCategories(id);
-    if (document.getElementById('e-cat-other-' + id)) {
+    if (document.getElementById('e-cat-main-' + id)) {
       if (!cats.length) {
-        setCardMsg(id, 'Pick at least one category.', '#111827');
+        setCardMsg(id, 'Pick a main category.', '#111827');
         return;
       }
       payload.category = cats.join(', ');
